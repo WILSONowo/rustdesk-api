@@ -326,3 +326,13 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+func TestReleaseVersions(t *testing.T) {
+	r := example(1)
+	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2"} {
+		r.Version = v
+		if r.valid() != (v != "1.0.2") {
+			t.Errorf("unexpected diagnostic policy for %s", v)
+		}
+	}
+}

@@ -17,7 +17,7 @@ const MaxChanges = 16
 
 // Explicit release list bounds the number of daily cohorts. Add new client
 // versions here before distribution. Older reports stay readable.
-var Versions = []string{"1.0.0"}
+var Versions = []string{"1.0.0", "1.0.1"}
 var Platforms = []string{"windows", "linux", "android"}
 var Routes = []string{"unknown", "tcp4", "udp4", "udp6", "quic4", "quic6", "webrtc4", "webrtc6", "ws", "relay", "quic_relay", "tls_relay"}
 var Issues = []string{"", "timeout", "authorization", "no_frame", "transport", "canceled", "offline", "handshake", "signal", "reset"}
