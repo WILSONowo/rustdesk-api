@@ -1,0 +1,99 @@
+lang: "zh-CN"
+mail:
+  enabled: false
+  require-registration-verification: true
+  host: "smtp.example.org"
+  port: 465
+  username: ""
+  password: "" # SMTP 授权码，通过部署 .env 配置，不提交真实凭据
+  from: ""
+  from-name: "RustDesk 账号中心"
+  tls: "implicit" # implicit: 465; starttls: 587; none: 仅本机测试 SMTP
+  send-interval-seconds: 5
+  daily-limit: 100 # 应用侧保守限制，不代表 QQ 邮箱承诺的额度
+  public-url: "https://remote.example.com"
+app:
+  web-client: 0  # 第一版仅使用桌面客户端
+  register: true # 允许注册；本分支所有新注册账号必须经管理员审核
+  register-status: 3 # 兼容旧配置字段，本分支固定为 3（待审核），不接受自动启用
+  captcha-threshold: 3 #   <0:disabled, 0 always, >0:enabled
+  ban-threshold: 0 # 0:disabled, >0:enabled
+  show-swagger: 0 # 1:启用 0:禁用
+  token-expire: 168h
+  web-sso: true #web auth sso
+  disable-pwd-login: false #禁用密码登录
+
+admin:
+  server-commands-enabled: false # 仅在 API 同一网络空间运行兼容命令接口的 hbbs/hbbr 时启用
+  title: "RustDesk API Admin"
+  hello-file: "./conf/admin/hello.html"  #优先使用file
+  hello: ""
+  # ID Server and Relay Server ports https://github.com/lejianwen/rustdesk-api/issues/257
+  id-server-port: 21116  # ID Server port (for server cmd)
+  relay-server-port: 21117 # ID Server port (for server cmd)
+gin:
+  api-addr: "0.0.0.0:21114"
+  mode: "release" #release,debug,test
+  resources-path: 'resources'  #对外静态文件目录
+  trust-proxy: ""
+  accounts-origin: false # CDN 直接回源的账号服务：禁止缓存 API，关闭匿名遥测，限制请求体
+gorm:
+  type: "sqlite"
+  max-idle-conns: 10
+  max-open-conns: 100
+mysql:
+  username: ""
+  password: ""
+  addr: ""
+  dbname: ""
+  tls: "false" # true / false / skip-verify / custom
+
+postgresql:
+  host: "127.0.0.1"
+  port: "5432"
+  user: ""
+  password: ""
+  dbname: "postgres"
+  sslmode: "disable" # disable, require, verify-ca, verify-full
+  time-zone: "Asia/Shanghai" # Time zone for PostgreSQL connection
+
+rustdesk:
+  id-server: "rd.example.org:21116"
+  relay-server: "rd.example.org:21117"
+  api-server: "http://127.0.0.1:21114"
+  key: ""
+  key-file: "/data/id_ed25519.pub"
+  personal: 1
+  webclient-magic-queryonline: 0
+  ws-host: ""  #eg: wss://rd.example.org:4443
+logger:
+  path: "./runtime/log.txt"
+  level: "info" #trace,debug,info,warn,error,fatal
+  report-caller: true
+proxy:
+  enable: false
+  host: "http://127.0.0.1:1080"
+jwt:
+  key: ""
+  expire-duration: 168h
+ldap:
+  enable: false
+  url: "ldap://ldap.example.com:389"
+  tls-ca-file: ""
+  tls-verify: false
+  base-dn: "dc=example,dc=com"
+  bind-dn: "cn=admin,dc=example,dc=com"
+  bind-password: "password"
+
+  user:
+    base-dn: "ou=users,dc=example,dc=com"
+    enable-attr: ""       #The attribute name of the user for enabling, in AD it is "userAccountControl", empty means no enable attribute, all users are enabled
+    enable-attr-value: "" # The value of the enable attribute when the user is enabled. If you are using AD, just set random value, it will be ignored.
+    filter: "(cn=*)"
+    username: "uid"       # The attribute name of the user for usernamem if you are using AD, it should be "sAMAccountName"
+    email: "mail"
+    first-name: "givenName"
+    last-name: "sn"
+    sync: false         # If true, the user will be synchronized to the database when the user logs in. If false, the user will be synchronized to the database when the user be created.
+    admin-group: "cn=admin,dc=example,dc=com" # The group name of the admin group, if the user is in this group, the user will be an admin.
+    allow-group: "cn=users,dc=example,dc=com" # The group name of the users group, if the user is in this group, the user will be an login. 

@@ -1,0 +1,328 @@
+package diagnostics
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func point(v uint32) *uint32 { return &v }
+func example(i int) Report {
+	return Report{Schema: 1, Trace: fmt.Sprintf("%032x", i), Role: "viewer", Version: "1.0.0", OS: "windows", Arch: "x86_64", State: "ended", Seq: 4, Duration: 3200,
+		Initial: "relay", Route: "quic6", Changes: []Change{{60, "relay", "initial"}, {1450, "quic6", "switch"}}, Switches: 1, Codec: "av1", Encoder: "unknown", Acceleration: "unknown", Capture: "unknown",
+		Stages: Stages{Signal: point(45), Offer: point(10), Transport: point(60), Secure: point(100), Challenge: point(108), Login: point(1108), Received: point(1200), Decoded: point(1220), Submitted: point(1221), Painted: point(1240), Split: point(1450)},
+		Flags:  63, NAT: 2, SplitActive: true, Offers: 1, Responses: 1, Probes: 2, Replies: 1, FPS: point(57), Kbps: point(2100), RTT: point(33), Loss: point(5)}
+}
+func exampleHost(i int) Report {
+	r := example(i)
+	r.Role = "host"
+	r.OS = "linux"
+	r.Capture = "x11"
+	r.Acceleration = "cpu"
+	r.Encoder = "software"
+	r.Stages = Stages{Login: point(1050), Capture: point(1060), Encoded: point(1110), Split: point(1420)}
+	return r
+}
+func openTest(t testing.TB) *Store {
+	t.Helper()
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+func TestWireAndClientFixture(t *testing.T) {
+	r := example(1)
+	good, _ := json.Marshal(r)
+	if _, err := Parse(good); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{
+		"", string(good) + "[]", strings.Repeat(" ", MaxBody) + string(good),
+		strings.Replace(string(good), `"trace":`, `"email":"no","trace":`, 1),
+		strings.Replace(string(good), `"duration_ms":`, `"duration_ms":0,"duration_ms":`, 1),
+		strings.Replace(string(good), `"flags":63`, `"flags":null`, 1),
+		strings.Replace(string(good), `"signal":45`, `"SIGNAL":45`, 1),
+		strings.Replace(string(good), `"signal":45`, `"signal":45,"signal":45`, 1),
+		strings.Replace(string(good), `"signal":45`, `"signal":-1`, 1),
+		strings.Replace(string(good), `"signal":45`, `"signal":4000`, 1),
+		strings.Replace(string(good), `"route":"quic6"`, `"route":"192.0.2.1"`, 1),
+		strings.Replace(string(good), `"issue":""`, `"issue":"example@invalid"`, 1),
+		strings.Replace(string(good), `"loss_permille":5`, `"loss_permille":1001`, 1),
+		strings.Replace(string(good), `"trace":"`, `"trace":"F`, 1),
+		strings.Replace(string(good), `"os":"windows"`, `"os":"custom"`, 1),
+		strings.Replace(string(good), `"changes":[`, `"changes":[`+strings.Repeat(`{"ms":0,"path":"relay","cause":"initial"},`, 17), 1),
+	} {
+		if _, err := Parse([]byte(bad)); !errors.Is(err, ErrInvalid) {
+			t.Errorf("invalid payload accepted: %.100s", bad)
+		}
+	}
+}
+func TestRustPair(t *testing.T) {
+	path := os.Getenv("REV_TEST_SYNTHETIC_TRACE")
+	if path == "" {
+		t.Skip("optional fixture from client native tests")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []json.RawMessage
+	if json.Unmarshal(data, &rows) != nil || len(rows) != 2 {
+		t.Fatal("invalid fixture")
+	}
+	store := openTest(t)
+	ctx := context.Background()
+	now := time.Now()
+	for _, body := range rows {
+		r, err := Parse(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = store.Save(ctx, r, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := store.Sessions(ctx, Query{Filter: Filter{Days: 7}}, now)
+	if err != nil || len(page.Items) != 1 || !page.Items[0].Paired {
+		t.Fatal("client/server mismatch", err)
+	}
+}
+
+func TestOutOfOrderAndDualRoles(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	now := time.Now()
+	v := example(1)
+	step := v
+	step.Seq = 1
+	step.State = "connected"
+	step.Switches = 0
+	step.Route = step.Initial
+	step.Changes = step.Changes[:1]
+	for _, r := range []Report{step, exampleHost(1), v, step, v, exampleHost(2)} {
+		if err := s.Save(ctx, r, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	invalid := v
+	invalid.Seq = 8
+	invalid.State = "sample"
+	if err := s.Save(ctx, invalid, now); err != nil {
+		t.Fatal(err)
+	}
+	pair, err := s.Detail(ctx, v.Trace, now)
+	if err != nil || pair.Viewer.Report.State != "ended" || pair.Host == nil {
+		t.Fatal(err)
+	}
+	p, err := s.Sessions(ctx, Query{Filter: Filter{Days: 7}}, now)
+	if err != nil || len(p.Items) != 2 || p.Items[0].Role != "host" || !p.Items[1].Paired {
+		t.Fatal(err, p)
+	}
+	overview, err := s.Summary(ctx, Filter{Days: 7}, now)
+	if err != nil || overview.Total.Attempts != 1 || overview.Total.Authenticated != 1 || overview.Total.Hosts != 2 || overview.Total.Direct != 0 || overview.Total.FinalDirect != 1 || overview.Total.FPS.Sum != 57 || overview.Total.Waiting.Sum != 1000 || overview.Total.Encode.Sum != 100 || *overview.Timing["first_frame"].P50 != 1240 || *overview.Timing["without_auth"].P95 != 240 {
+		t.Fatal(err, overview)
+	}
+	osFilter, err := s.Summary(ctx, Filter{Days: 7, OS: "linux"}, now)
+	if err != nil || osFilter.Total.Attempts != 0 || osFilter.Total.Hosts != 2 {
+		t.Fatal(err, osFilter)
+	}
+	if _, err = s.Sessions(ctx, Query{Filter: Filter{Days: 7}, Route: "' OR 1"}, now); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+	if _, err = s.Summary(ctx, Filter{Days: 365}, now); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+}
+
+func TestPruneAtomicRetentionAndRestart(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 5, 19, 10, 0, 0, 0, time.UTC)
+	for i := 1; i <= 263; i++ {
+		if err = s.Save(ctx, example(i), now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next := now.Add(RawTTL + time.Second)
+	if data, err := s.Detail(ctx, example(1).Trace, next); err != nil || data != nil {
+		t.Fatal("expiry not enforced before maintenance")
+	}
+	if _, err = s.db.Exec("CREATE TRIGGER fail_cleanup BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT,'test'); END"); err != nil {
+		t.Fatal(err)
+	}
+	if s.Prune(ctx, next) == nil {
+		t.Fatal("prune failpoint was ignored")
+	}
+	var live, rolled int
+	if err = s.db.QueryRow("SELECT (SELECT COUNT(*) FROM sessions),(SELECT COUNT(*) FROM aggregates)").Scan(&live, &rolled); err != nil || live != 263 || rolled != 0 {
+		t.Fatal("lost atomicity", err, live, rolled)
+	}
+	if _, err = s.db.Exec("DROP TRIGGER fail_cleanup"); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Prune(ctx, next); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Prune(ctx, next); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	overview, err := s.Summary(ctx, Filter{Days: 30}, next)
+	if err != nil || overview.Total.Attempts != 263 || overview.Total.Direct != 0 || overview.Total.FinalDirect != 263 ||
+		overview.Total.Authenticated != 263 || overview.Timing["first_frame"].N != 263 || overview.Timing["first_frame"].Sum != 263*1240 || *overview.Timing["first_frame"].P95 != 1240 {
+		t.Fatal(err, overview)
+	}
+	var payload []byte
+	if err = s.db.QueryRow("SELECT payload FROM aggregates").Scan(&payload); err != nil || bytes.Contains(payload, []byte(example(1).Trace)) || bytes.Contains(payload, []byte(`"trace"`)) {
+		t.Fatal("raw identifiers retained", err)
+	}
+	if err = s.Prune(ctx, now.Add(91*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.db.QueryRow("SELECT COUNT(*) FROM aggregates").Scan(&rolled); err != nil || rolled != 0 {
+		t.Fatal("90 day retention", err)
+	}
+	if info, e := os.Stat(filepath.Join(dir, "sessions.sqlite")); e != nil || info.Mode().Perm()&0077 != 0 {
+		t.Fatal("permissions", e)
+	}
+}
+func TestConcurrentAndCursor(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	now := time.Now()
+	var wg sync.WaitGroup
+	for i := 0; i < 46; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			if err := s.Save(ctx, example(i), now); err != nil {
+				t.Error(err)
+			}
+		}(i)
+	}
+	wg.Wait()
+	q := Query{Filter: Filter{Days: 1}, Scope: "relay"}
+	p, err := s.Sessions(ctx, q, now)
+	if err != nil || len(p.Items) != pageSize || p.Next == 0 {
+		t.Fatal(err, len(p.Items))
+	}
+	q.Before = p.Next
+	second, err := s.Sessions(ctx, q, now)
+	if err != nil || len(second.Items) != 16 || second.Next != 0 {
+		t.Fatal(err, len(second.Items))
+	}
+	seen := map[string]bool{}
+	for _, r := range append(p.Items, second.Items...) {
+		if seen[r.Trace] {
+			t.Fatal("duplicate")
+		}
+		seen[r.Trace] = true
+	}
+}
+
+func BenchmarkDecode(b *testing.B) {
+	data, _ := json.Marshal(example(1))
+	b.ReportAllocs()
+	b.SetBytes(int64(len(data)))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := Parse(data); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+func BenchmarkStore(b *testing.B) {
+	s := openTest(b)
+	now := time.Now()
+	ctx := context.Background()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if err := s.Save(ctx, example(i), now.AddDate(0, 0, i/DailyLimit)); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+func BenchmarkSummary1000(b *testing.B) {
+	benchmarkSummary(b, 1000, 7)
+}
+
+// Exercise a cold overview at the normal per-day admission ceiling.
+// go test -run '^$' -bench '^BenchmarkFullWindow$' -benchtime=1x
+func BenchmarkFullWindow(b *testing.B) {
+	benchmarkSummary(b, DailyLimit*int(RawTTL/(24*time.Hour)), AggregateDays)
+}
+
+func benchmarkSummary(b *testing.B, total, days int) {
+	s := openTest(b)
+	now := time.Now()
+	ctx := context.Background()
+	for i := 0; i < total; i++ {
+		if err := s.Save(ctx, example(i+1), now.AddDate(0, 0, -i/DailyLimit)); err != nil {
+			b.Fatal(err)
+		}
+	}
+	if total >= DailyLimit && !errors.Is(s.Save(ctx, example(total+1), now), ErrCapacity) {
+		b.Fatal("daily admission limit did not apply")
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		clear(s.cache)
+		out, err := s.Summary(ctx, Filter{Days: days}, now)
+		if err != nil || int(out.Total.Attempts) != total {
+			b.Fatalf("summary count mismatch or error %v", err)
+		}
+	}
+	b.StopTimer()
+	// Exercise the actual admin response encoding as well as the cache hit.
+	start := time.Now()
+	const repeats = 200
+	for i := 0; i < repeats; i++ {
+		out, err := s.Summary(ctx, Filter{Days: days}, now)
+		if err != nil || int(out.Total.Attempts) != total {
+			b.Fatal("cached overview mismatch")
+		}
+		if _, err := json.Marshal(out); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.ReportMetric(float64(time.Since(start).Nanoseconds())/repeats, "ns/cached+json")
+}
+
+func FuzzParse(f *testing.F) {
+	original, _ := json.Marshal(example(0))
+	f.Add(original)
+	f.Add([]byte("{}"))
+	f.Add([]byte(`{"changes":[null]}`))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if r, err := Parse(data); err == nil {
+			body, err := json.Marshal(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err = Parse(body); err != nil {
+				t.Fatal("accepted noncanonical report")
+			}
+		}
+	})
+}

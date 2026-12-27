@@ -1,0 +1,232 @@
+[Test]
+description = "test"
+one = "test1 "
+other = "Test2 {{.P0}}"
+
+[ParamsError]
+description = "Params validation failed."
+one = "Params validation failed."
+other = "Params validation failed."
+
+[OperationFailed]
+description = "OperationFailed."
+one = "the operation failed."
+other = "the operation failed."
+
+[OperationSuccess]
+description = "OperationSuccess."
+one = "the operation success."
+other = "the operation success."
+
+[ItemExists]
+description = "Item already exists."
+one = "Item already exists."
+other = "Item already exists."
+
+[ItemNotFound]
+description = "Item not found."
+one = "Item not found."
+other = "Item not found."
+
+[NoAccess]
+description = "No access."
+one = "No access."
+other = "No access."
+
+[NeedLogin]
+description = "Need login."
+one = "Please log in first."
+other = "Please log in first."
+
+[UsernameOrPasswordError]
+description = "Username or password error."
+one = "Username or password error."
+other = "Username or password error."
+
+[SystemError]
+description = "System error."
+one = "System error."
+other = "System error."
+
+[ConfigNotFound]
+description = "Config not found."
+one = "Config not found."
+other = "Config not found."
+
+[OauthExpired]
+description = "Oauth expired."
+one = "Oauth expired, please try again."
+other = "Oauth expired,please try again."
+
+[OauthFailed]
+description = "Oauth failed."
+one = "Oauth failed."
+other = "Oauth failed."
+
+[OauthHasBindOtherUser]
+description = "Oauth has bind other user."
+one = "Oauth has bind other user."
+other = "Oauth has bind other user."
+
+[ParamIsEmpty]
+description = "Param is empty."
+one = "{{.P0}} is empty."
+other = "{{.P0}} is empty."
+
+[BindFail]
+description = "Bind fail."
+one = "Bind fail."
+other = "Bind fail."
+[BindSuccess]
+description = "Bind success."
+one = "Bind success."
+other = "Bind success."
+[OauthHasBeenSuccess]
+description = "Oauth has been success."
+one = "Oauth has been success."
+other = "Oauth has been success."
+[OauthSuccess]
+description = "Oauth success."
+one = "Oauth success."
+other = "Oauth success."
+[OauthRegisterSuccess]
+description = "Oauth register success."
+one = "Oauth register success."
+other = "Oauth register success."
+[OauthRegisterFailed]
+description = "Oauth register failed."
+one = "Oauth register failed."
+other = "Oauth register failed."
+[GetOauthTokenError]
+description = "Get oauth token error."
+one = "Get oauth token error."
+other = "Get oauth token error."
+[GetOauthUserInfoError]
+description = "Get oauth user info error."
+one = "Get oauth user info error."
+other = "Get oauth user info error."
+[DecodeOauthUserInfoError]
+description = "Decode oauth user info error."
+one = "Decode oauth user info error."
+other = "Decode oauth user info error."
+
+[OldPasswordError]
+description = "Old password error."
+one = "Old password error."
+other = "Old password error."
+
+[DefaultGroup]
+description = "Default group"
+one = "Default Group"
+other = "Default Group"
+
+[ShareGroup]
+description = "Share group"
+one = "Share Group"
+other = "Share Group"
+[RegisterClosed]
+description = "Register closed."
+one = "Register closed."
+other = "Register closed."
+
+[CaptchaRequired]
+description = "Captcha required."
+one = "Captcha required."
+other = "Captcha required."
+
+[CaptchaError]
+description = "Captcha error."
+one = "Captcha error."
+other = "Captcha error."
+
+[PwdLoginDisabled]
+description = "Password login disabled."
+one = "Password login disabled."
+other = "Password login disabled."
+
+[CannotShareToSelf]
+description = "Cannot share to self."
+one = "Cannot share to self."
+other = "Cannot share to self."
+
+[Banned]
+description = "Banned."
+one = "Banned."
+other = "Banned."
+
+[RegisterSuccessWaitAdminConfirm]
+description = "Register success, wait admin confirm."
+one = "Register success, wait admin confirm."
+other = "Register success, wait admin confirm."
+[UserPendingApproval]
+one = "Your account is awaiting administrator approval."
+other = "Your account is awaiting administrator approval."
+
+[UserDisabled]
+one = "This account is disabled. Contact an administrator."
+other = "This account is disabled. Contact an administrator."
+
+[LoginFailed]
+one = "Sign-in failed. Please try again later."
+other = "Sign-in failed. Please try again later."
+
+[RegistrationNotPending]
+one = "This registration is no longer pending or does not exist. Refresh the list."
+other = "This registration is no longer pending or does not exist. Refresh the list."
+
+[MailUnavailable]
+one = "Email service is not configured. Contact an administrator."
+other = "Email service is not configured. Contact an administrator."
+
+[MailRateLimited]
+one = "Too many requests or the mail quota has been reached. Try again later."
+other = "Too many requests or the mail quota has been reached. Try again later."
+
+[MailCodeInvalid]
+one = "The code is invalid, used or expired. Request another code."
+other = "The code is invalid, used or expired. Request another code."
+
+[EmailUnavailable]
+one = "This email is unavailable. Use another address or contact an administrator."
+other = "This email is unavailable. Use another address or contact an administrator."
+
+[EmailInvalid]
+one = "Enter a valid email address."
+other = "Enter a valid email address."
+
+[RegistrationFailed]
+one = "Registration failed. The username may already be in use."
+other = "Registration failed. The username may already be in use."
+
+[MailCodeRequested]
+one = "If this address is eligible, a code will be sent. Check your inbox and spam folder."
+other = "If this address is eligible, a code will be sent. Check your inbox and spam folder."
+
+[ServerCommandsDisabled]
+one = "Server commands are not enabled."
+other = "Server commands are not enabled."
+
+[ServerCommandsUnavailable]
+one = "Command interface unavailable. Check the compatible server and local connection configuration."
+other = "Command interface unavailable. Check the compatible server and local connection configuration."
+
+[ClientResourcesInvalid]
+one = "Invalid client resources. Check the platform, download URL and import code length."
+other = "Invalid client resources. Check the platform, download URL and import code length."
+
+[ClientResourcesLoadFailed]
+one = "Could not load client resources. Please try again."
+other = "Could not load client resources. Please try again."
+
+[ClientResourcesSaveFailed]
+one = "Could not save client resources. Please try again."
+other = "Could not save client resources. Please try again."
+
+[RegistrationRateLimited]
+one = "Too many registration requests. Please try again later."
+other = "Too many registration requests. Please try again later."
+
+[NativeLoginThrottled]
+one = "Too many password attempts. Wait for the attempt window to expire, or use the configured single sign-on."
+[OauthEmailLinkRequiresVerification]
+one = "Verify your local email or sign in to your existing account and explicitly bind this provider."

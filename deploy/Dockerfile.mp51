@@ -1,0 +1,15 @@
+# Build from the extracted API + admin offline bundle. An existing database
+# is required. Use Dockerfile.source for an isolated, empty first install.
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS roots
+FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+COPY --from=roots /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+WORKDIR /app
+COPY apimain ./apimain
+COPY conf ./conf
+COPY resources ./resources
+COPY LICENSE LICENSE-web ./
+RUN chmod 0555 apimain && mkdir -p data runtime/cache && chown -R 10001:10001 data runtime
+ENV REV_DIAGNOSTICS=1 REV_EXPECT_EXISTING_ACCOUNTS=1 RUSTDESK_API_GIN_ACCOUNTS_ORIGIN=true
+USER 10001:10001
+EXPOSE 21114
+CMD ["./apimain"]

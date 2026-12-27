@@ -1,0 +1,57 @@
+name: Verify Rev candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/rev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - name: Read approved commits
+        id: lock
+        run: |
+          for name in web server; do
+            sha=$(jq -er --arg k "$name" '.[$k].commit | select(test("^[0-9a-f]{40}$"))' .github/release-sources.json)
+            echo "$name=$sha" >> "$GITHUB_OUTPUT"
+          done
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: WILSONowo/rustdesk-api-web
+          ref: ${{ steps.lock.outputs.web }}
+          persist-credentials: false
+          path: inputs/web
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: WILSONowo/rustdesk-server
+          ref: ${{ steps.lock.outputs.server }}
+          persist-credentials: false
+          submodules: recursive
+          path: inputs/server
+      - name: Build pinned Web
+        working-directory: inputs/web
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test tests/*.mjs
+          npm run build
+      - run: python3 tools/check_release.py inputs/web inputs/server
+      - name: Test and stage API
+        run: |
+          export GOTOOLCHAIN=go1.26.12 CGO_ENABLED=1
+          go test -race -count=1 ./lib/jwt ./service/diagnostics ./http/controller/diagnostics ./http/router
+          mkdir -p out
+          cp -R conf resources out/
+          cp -R inputs/web/dist out/resources/admin
+          cp LICENSE out/
+          cp inputs/web/LICENSE out/LICENSE-web
+          cp deploy/Dockerfile.mp51 out/Dockerfile
+          cp deploy/nginx.edgeone.conf.example out/
+          cp deploy/MP5.1.zh-CN.md out/README.zh-CN.md
+          go build -trimpath -buildvcs=false -mod=readonly -tags 'netgo osusergo timetzdata sqlite_omit_load_extension' -ldflags='-s -w -linkmode external -extldflags -static' -o out/apimain ./cmd
+          diff -qr inputs/web/dist out/resources/admin
+          sha256sum out/apimain
