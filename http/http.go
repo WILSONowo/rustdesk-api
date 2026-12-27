@@ -5,6 +5,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/global"
 	diagapi "github.com/lejianwen/rustdesk-api/v2/http/controller/diagnostics"
+	"github.com/lejianwen/rustdesk-api/v2/http/controller/updates"
 	"github.com/lejianwen/rustdesk-api/v2/http/middleware"
 	"github.com/lejianwen/rustdesk-api/v2/http/router"
 	"github.com/lejianwen/rustdesk-api/v2/service/diagnostics"
@@ -58,6 +59,9 @@ func ApiInit() {
 		}
 	}
 	diagapi.Bind(g, store)
+	if err := updates.Register(g, os.Getenv("REV_UPDATE_DIR")); err != nil {
+		global.Logger.Errorf("Rev update feed disabled: %v", err)
+	}
 	g.Use(middleware.Logger(), middleware.Limiter())
 	router.WebInit(g)
 	router.Init(g)

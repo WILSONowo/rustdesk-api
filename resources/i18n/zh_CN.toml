@@ -5,8 +5,8 @@ other = "测试2 {{.P0}}"
 
 [ParamsError]
 description = "Params validation failed."
-one = "参数错误。"
-other = "参数错误。"
+one = "请检查填写的内容后重试。"
+other = "请检查填写的内容后重试。"
 
 [OperationFailed]
 description = "OperationFailed."
@@ -20,18 +20,18 @@ other = "操作成功。"
 
 [ItemExists]
 description = "Item already exists."
-one = "数据已存在。"
-other = "数据已存在。"
+one = "这条记录已存在。"
+other = "这条记录已存在。"
 
 [ItemNotFound]
 description = "Item not found."
-one = "数据不存在。"
-other = "数据不存在。"
+one = "找不到这条记录，请刷新页面。"
+other = "找不到这条记录，请刷新页面。"
 
 [NoAccess]
 description = "No access."
-one = "无权限。"
-other = "无权限。"
+one = "当前账号没有此操作权限。"
+other = "当前账号没有此操作权限。"
 
 [NeedLogin]
 description = "Need login."
@@ -45,8 +45,8 @@ other = "用户名或密码错误。"
 
 [SystemError]
 description = "System error."
-one = "系统错误。"
-other = "系统错误。"
+one = "服务暂时出错，请稍后重试。"
+other = "服务暂时出错，请稍后重试。"
 
 [ConfigNotFound]
 description = "Config not found."
@@ -56,8 +56,8 @@ other = "配置不存在。"
 #授权过期
 [OauthExpired]
 description = "Oauth expired."
-one = "授权过期，请重新授权。"
-other = "授权过期，请重新授权。"
+one = "授权已过期，请重新授权。"
+other = "授权已过期，请重新授权。"
 
 [OauthFailed]
 description = "Oauth failed."
@@ -66,8 +66,8 @@ other = "授权失败。"
 
 [OauthHasBindOtherUser]
 description = "Oauth has bind other user."
-one = "授权已绑定其他用户。"
-other = "授权已绑定其他用户。"
+one = "这个第三方账号已绑定其他用户。"
+other = "这个第三方账号已绑定其他用户。"
 
 [ParamIsEmpty]
 description = "Param is empty."
@@ -100,8 +100,8 @@ one = "授权注册失败。"
 other = "授权注册失败。"
 [GetOauthTokenError]
 description = "Get oauth token error."
-one = "获取授权token失败。"
-other = "获取授权token失败。"
+one = "获取授权令牌失败，请重新授权。"
+other = "获取授权令牌失败，请重新授权。"
 [GetOauthUserInfoError]
 description = "Get oauth user info error."
 one = "获取授权用户信息失败。"
@@ -113,8 +113,8 @@ other = "解析授权用户信息失败。"
 
 [OldPasswordError]
 description = "Old password error."
-one = "旧密码错误。"
-other = "旧密码错误。"
+one = "当前密码错误，请重新输入。"
+other = "当前密码错误，请重新输入。"
 
 
 [DefaultGroup]
@@ -133,13 +133,13 @@ other = "注册已关闭。"
 
 [CaptchaRequired]
 description = "Captcha required."
-one = "需要验证码。"
-other = "需要验证码。"
+one = "请输入验证码。"
+other = "请输入验证码。"
 
 [CaptchaError]
 description = "Captcha error."
-one = "验证码错误。"
-other = "验证码错误。"
+one = "验证码错误，请重新输入。"
+other = "验证码错误，请重新输入。"
 
 [PwdLoginDisabled]
 description = "Password login disabled."
@@ -148,8 +148,8 @@ other = "密码登录已禁用。"
 
 [CannotShareToSelf]
 description = "Cannot share to self."
-one = "不能共享给自己。"
-other = "不能共享给自己。"
+one = "请选择其他用户共享地址簿。"
+other = "请选择其他用户共享地址簿。"
 
 [Banned]
 description = "Banned."
@@ -158,8 +158,8 @@ other = "已被封禁。"
 
 [RegisterSuccessWaitAdminConfirm]
 description = "Register success, wait for admin confirm."
-one = "注册成功，请等待管理员审核。"
-other = "注册成功，请等待管理员审核。"
+one = "注册申请已提交，请等待管理员审核。"
+other = "注册申请已提交，请等待管理员审核。"
 [UserPendingApproval]
 one = "账号正在等待管理员审核，审核通过后才能登录。"
 other = "账号正在等待管理员审核，审核通过后才能登录。"
@@ -173,8 +173,8 @@ one = "登录失败，请稍后重试。"
 other = "登录失败，请稍后重试。"
 
 [RegistrationNotPending]
-one = "该注册申请已处理或不存在，请刷新列表。"
-other = "该注册申请已处理或不存在，请刷新列表。"
+one = "这条申请已不在待审核列表中，请刷新页面。"
+other = "这条申请已不在待审核列表中，请刷新页面。"
 
 [MailUnavailable]
 one = "邮件服务尚未配置，请联系管理员。"
@@ -185,50 +185,50 @@ one = "发送或验证过于频繁，或已达到邮件发送额度，请稍后�
 other = "发送或验证过于频繁，或已达到邮件发送额度，请稍后再试。"
 
 [MailCodeInvalid]
-one = "验证码无效、已使用或已过期，请重新获取。"
-other = "验证码无效、已使用或已过期，请重新获取。"
+one = "验证码已失效或输入有误，请重新获取。"
+other = "验证码已失效或输入有误，请重新获取。"
 
 [EmailUnavailable]
-one = "此邮箱暂不可绑定或注册，请使用其他邮箱或联系管理员。"
-other = "此邮箱暂不可绑定或注册，请使用其他邮箱或联系管理员。"
+one = "这个邮箱暂不可用，请更换邮箱或联系管理员。"
+other = "这个邮箱暂不可用，请更换邮箱或联系管理员。"
 
 [EmailInvalid]
-one = "请输入有效邮箱地址。"
-other = "请输入有效邮箱地址。"
+one = "请输入有效的邮箱地址。"
+other = "请输入有效的邮箱地址。"
 
 [RegistrationFailed]
 one = "注册失败，用户名可能已被使用。"
 other = "注册失败，用户名可能已被使用。"
 
 [MailCodeRequested]
-one = "如果邮箱可用于本次操作，验证码将发送到该邮箱，请检查收件箱或垃圾邮件。"
-other = "如果邮箱可用于本次操作，验证码将发送到该邮箱，请检查收件箱或垃圾邮件。"
+one = "如果邮箱符合验证条件，你会收到一封验证码邮件。也请查看垃圾邮件。"
+other = "如果邮箱符合验证条件，你会收到一封验证码邮件。也请查看垃圾邮件。"
 
 [ServerCommandsDisabled]
 one = "服务端命令未启用。"
 other = "服务端命令未启用。"
 
 [ServerCommandsUnavailable]
-one = "命令接口不可用，请检查兼容服务端及本机连接配置。"
-other = "命令接口不可用，请检查兼容服务端及本机连接配置。"
+one = "命令接口暂不可用，请检查服务端设置和本机连接。"
+other = "命令接口暂不可用，请检查服务端设置和本机连接。"
 
 [ClientResourcesInvalid]
-one = "客户端下载配置无效，请检查平台、链接和导入代码长度。"
-other = "客户端下载配置无效，请检查平台、链接和导入代码长度。"
+one = "请检查客户端平台、下载链接和导入代码长度。"
+other = "请检查客户端平台、下载链接和导入代码长度。"
 
 [ClientResourcesLoadFailed]
-one = "无法加载客户端下载配置，请稍后重试。"
-other = "无法加载客户端下载配置，请稍后重试。"
+one = "下载和配置信息加载失败，请稍后重试。"
+other = "下载和配置信息加载失败，请稍后重试。"
 
 [ClientResourcesSaveFailed]
-one = "无法保存客户端下载配置，请稍后重试。"
-other = "无法保存客户端下载配置，请稍后重试。"
+one = "下载和配置信息保存失败，请稍后重试。"
+other = "下载和配置信息保存失败，请稍后重试。"
 
 [RegistrationRateLimited]
 one = "注册操作过于频繁，请稍后再试。"
 other = "注册操作过于频繁，请稍后再试。"
 
 [NativeLoginThrottled]
-one = "密码尝试过多。请等待失败记录窗口过期，或使用已配置的单点登录。"
+one = "密码尝试次数过多，请稍后再试。已开通单点登录的用户也可通过单点登录继续。"
 [OauthEmailLinkRequiresVerification]
-one = "请先验证本地账号邮箱，或登录已有账号后主动绑定此第三方登录。"
+one = "请先验证账号邮箱，或登录已有账号，在账号设置中绑定此第三方账号。"

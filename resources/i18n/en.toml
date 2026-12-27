@@ -227,6 +227,6 @@ one = "Too many registration requests. Please try again later."
 other = "Too many registration requests. Please try again later."
 
 [NativeLoginThrottled]
-one = "Too many password attempts. Wait for the attempt window to expire, or use the configured single sign-on."
+one = "Too many password attempts. Try again later or use single sign-on if available."
 [OauthEmailLinkRequiresVerification]
-one = "Verify your local email or sign in to your existing account and explicitly bind this provider."
+one = "Verify your email or sign in to your existing account and link this provider in account settings."
