@@ -329,7 +329,7 @@ func FuzzParse(f *testing.F) {
 
 func TestReleaseVersions(t *testing.T) {
 	r := example(1)
-	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8"} {
+	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8", "1.0.9"} {
 		r.Version = v
 		if r.valid() != (v == "1.0.0" || v == "1.0.1") {
 			t.Errorf("unexpected diagnostic policy for %s", v)
@@ -337,7 +337,7 @@ func TestReleaseVersions(t *testing.T) {
 		v2 := r
 		v2.Schema = 2
 		v2.Detail = &Detail{Windows: []Window{}}
-		if v2.valid() != (v == "1.0.2" || v == "1.0.3" || v == "1.0.4" || v == "1.0.5" || v == "1.0.6" || v == "1.0.7") {
+		if v2.valid() != (v == "1.0.2" || v == "1.0.3" || v == "1.0.4" || v == "1.0.5" || v == "1.0.6" || v == "1.0.7" || v == "1.0.8") {
 			t.Errorf("unexpected V2 policy for %s", v)
 		}
 	}
@@ -517,6 +517,22 @@ func TestCrossPlatformWindows107(t *testing.T) {
 	v.Skipped = 2
 	check(false)
 	v.Skipped = 1
+	v.WaitMS = point(0)
+	check(false)
+	v.WaitMS = nil
+	v.Mode = "paced_hw"
+	check(false)
+	r.Version = "1.0.8"
+	v.WaitMS, v.DecodeMS, v.MediaRTT = point(0), point(60000), point(16)
+	for _, mode := range []string{"paced_hw", "paced_sw", "limit", "resolution", "standard"} {
+		v.Mode = mode
+		check(true)
+	}
+	for _, field := range []**uint32{&v.WaitMS, &v.DecodeMS, &v.MediaRTT} {
+		*field = point(60001)
+		check(false)
+		*field = nil
+	}
 	v.Mode = "untrusted"
 	check(false)
 	v.Mode = "standard"

@@ -17,7 +17,7 @@ const MaxChanges = 16
 
 // Explicit release list bounds the number of daily cohorts. Add new client
 // versions here before distribution. Older reports stay readable.
-var Versions = []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7"}
+var Versions = []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8"}
 var Platforms = []string{"windows", "linux", "android"}
 var Routes = []string{"unknown", "tcp4", "tcp6", "tcp", "udp4", "udp6", "quic4", "quic6", "webrtc4", "webrtc6", "ws", "relay", "quic_relay", "tls_relay"}
 var Issues = []string{"", "timeout", "authorization", "no_frame", "transport", "canceled", "offline", "handshake", "signal", "reset"}
@@ -82,11 +82,14 @@ type GameSummary struct {
 }
 
 type Playback struct {
-	Received  uint32 `json:"received"`
-	Decoded   uint32 `json:"decoded"`
-	Submitted uint32 `json:"submitted"`
-	Skipped   uint32 `json:"skipped"`
-	Mode      string `json:"mode"`
+	WaitMS    *uint32 `json:"wait_ms,omitempty"`
+	DecodeMS  *uint32 `json:"decode_ms,omitempty"`
+	MediaRTT  *uint32 `json:"media_rtt,omitempty"`
+	Received  uint32  `json:"received"`
+	Decoded   uint32  `json:"decoded"`
+	Submitted uint32  `json:"submitted"`
+	Skipped   uint32  `json:"skipped"`
+	Mode      string  `json:"mode"`
 }
 
 type Window struct {
@@ -121,7 +124,8 @@ type Detail struct {
 
 func (r *Report) validDetail() bool {
 	d := r.Detail
-	cross := r.Version == "1.0.7"
+	extended := r.Version == "1.0.8"
+	cross := extended || r.Version == "1.0.7"
 	gameVersion := cross || r.Version == "1.0.5" || r.Version == "1.0.6"
 	v2 := r.Version == "1.0.2" || r.Version == "1.0.3" || r.Version == "1.0.4" || gameVersion
 	if r.Schema == 1 {
@@ -141,9 +145,12 @@ func (r *Report) validDetail() bool {
 			return false
 		}
 		if v := w.Playback; v != nil {
-			if !cross || r.Role != "viewer" || v.Received > 1000000 || v.Decoded > 1000000 ||
+			extraMode := extended && oneOf(v.Mode, "paced_hw", "paced_sw", "resolution", "limit")
+			if !extended && (v.WaitMS != nil || v.DecodeMS != nil || v.MediaRTT != nil) ||
+				!within(v.WaitMS, 60000) || !within(v.DecodeMS, 60000) || !within(v.MediaRTT, 60000) ||
+				!cross || r.Role != "viewer" || v.Received > 1000000 || v.Decoded > 1000000 ||
 				v.Submitted > v.Decoded || v.Skipped > v.Decoded-v.Submitted ||
-				!oneOf(v.Mode, "standard", "pending", "game", "unsupported", "session", "encoder", "timeout", "fallback") {
+				!extraMode && !oneOf(v.Mode, "standard", "pending", "game", "unsupported", "session", "encoder", "timeout", "fallback") {
 				return false
 			}
 		}
