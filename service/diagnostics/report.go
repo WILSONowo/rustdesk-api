@@ -305,6 +305,14 @@ func (s *shape) check(d *json.Decoder) bool {
 		}
 		end, err := d.Token()
 		required := len(s.fields)
+		if s.fields["submitted"] != nil && s.fields["mode"] != nil {
+			// Pre-1.0.8 playback windows lack these timing fields.
+			for _, k := range []string{"wait_ms", "decode_ms", "media_rtt"} {
+				if s.fields[k] != nil && !seen[k] {
+					required--
+				}
+			}
+		}
 		for _, k := range []string{"pipeline", "game", "tails_ms", "playback"} {
 			if s.fields[k] != nil && !seen[k] {
 				required--
