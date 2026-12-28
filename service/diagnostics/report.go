@@ -17,7 +17,7 @@ const MaxChanges = 16
 
 // Explicit release list bounds the number of daily cohorts. Add new client
 // versions here before distribution. Older reports stay readable.
-var Versions = []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4"}
+var Versions = []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5"}
 var Platforms = []string{"windows", "linux", "android"}
 var Routes = []string{"unknown", "tcp4", "tcp6", "tcp", "udp4", "udp6", "quic4", "quic6", "webrtc4", "webrtc6", "ws", "relay", "quic_relay", "tls_relay"}
 var Issues = []string{"", "timeout", "authorization", "no_frame", "transport", "canceled", "offline", "handshake", "signal", "reset"}
@@ -54,30 +54,49 @@ type Change struct {
 
 // V2 uses only bounded, typed measurements, never interface identifiers.
 type Pipeline struct {
-	Method    string `json:"method"`
-	Accel     string `json:"accel"`
-	Frames    uint32 `json:"frames"`
-	Changes   uint32 `json:"changes"`
-	GrabUS    uint32 `json:"grab_us"`
-	ConvertUS uint32 `json:"convert_us"`
-	EncodeUS  uint32 `json:"encode_us"`
+	Tails     [][]uint32 `json:"tails_ms,omitempty"`
+	Method    string     `json:"method"`
+	Accel     string     `json:"accel"`
+	Frames    uint32     `json:"frames"`
+	Changes   uint32     `json:"changes"`
+	GrabUS    uint32     `json:"grab_us"`
+	ConvertUS uint32     `json:"convert_us"`
+	EncodeUS  uint32     `json:"encode_us"`
+}
+
+type GameSummary struct {
+	Target    uint32 `json:"target"`
+	Budget    uint32 `json:"budget"`
+	Applied   uint32 `json:"applied"`
+	Output    uint32 `json:"output"`
+	Received  uint32 `json:"received"`
+	Decoded   uint32 `json:"decoded"`
+	Submitted uint32 `json:"submitted"`
+	Gap       uint32 `json:"gap"`
+	Queue     uint32 `json:"queue"`
+	Write     uint32 `json:"write"`
+	Reason    uint32 `json:"reason"`
+	Skipped   uint32 `json:"skipped"`
+	PeakBytes uint32 `json:"peak_bytes"`
+	KeyBytes  uint32 `json:"key_bytes"`
 }
 
 type Window struct {
-	Pipeline *Pipeline `json:"pipeline,omitempty"`
-	MS       uint32    `json:"ms"`
-	Path     string    `json:"path"`
-	Target   *uint32   `json:"target"`
-	Ceiling  *uint32   `json:"ceiling"`
-	Capacity *uint32   `json:"capacity"`
-	Viewers  *uint32   `json:"viewers"`
-	FPS      *uint32   `json:"fps"`
-	Queue    *uint32   `json:"queue"`
-	RTT      *uint32   `json:"rtt"`
-	Kbps     *uint32   `json:"kbps"`
-	MaxGap   *uint32   `json:"max_gap"`
-	Stalls   uint32    `json:"stalls"`
-	Split    bool      `json:"split"`
+	Game     *GameSummary `json:"game,omitempty"`
+	Pipeline *Pipeline    `json:"pipeline,omitempty"`
+	MS       uint32       `json:"ms"`
+	Path     string       `json:"path"`
+	Target   *uint32      `json:"target"`
+	Ceiling  *uint32      `json:"ceiling"`
+	Capacity *uint32      `json:"capacity"`
+	Viewers  *uint32      `json:"viewers"`
+	FPS      *uint32      `json:"fps"`
+	Queue    *uint32      `json:"queue"`
+	RTT      *uint32      `json:"rtt"`
+	Kbps     *uint32      `json:"kbps"`
+	MaxGap   *uint32      `json:"max_gap"`
+	Stalls   uint32       `json:"stalls"`
+	Split    bool         `json:"split"`
 }
 type Detail struct {
 	Manual      bool     `json:"manual"`
@@ -93,7 +112,7 @@ type Detail struct {
 
 func (r *Report) validDetail() bool {
 	d := r.Detail
-	v2 := r.Version == "1.0.2" || r.Version == "1.0.3" || r.Version == "1.0.4"
+	v2 := r.Version == "1.0.2" || r.Version == "1.0.3" || r.Version == "1.0.4" || r.Version == "1.0.5"
 	if r.Schema == 1 {
 		return d == nil && !v2
 	}
@@ -110,8 +129,27 @@ func (r *Report) validDetail() bool {
 		if w.MS <= last || w.MS > r.Duration || !oneOf(w.Path, Routes...) || !within(w.FPS, 1000) || !within(w.RTT, 60000) || !within(w.Kbps, 10000000) || !within(w.Ceiling, 120) || !within(w.Target, 120) || !within(w.Capacity, 10000) || !within(w.Viewers, 65535) || !within(w.Queue, 65535) || !within(w.MaxGap, w.MS) || w.Stalls > w.MS/250 {
 			return false
 		}
+		if g := w.Game; g != nil {
+			if r.Version != "1.0.5" || r.Role != "host" || r.OS != "windows" ||
+				(g.Target != 15 && g.Target != 30 && g.Target != 45 && g.Target != 60) ||
+				g.Budget < 1000 || g.Budget > 32000 || g.Applied > 32000 || (g.Applied != 0 && g.Applied < 1000) ||
+				g.Output > 1000000 || g.Received > 1000000 || g.Decoded > 1600 || g.Submitted > g.Decoded ||
+				g.Gap > 3000 || g.Queue > 3000 || g.Write > 3000 || g.Reason > 4 {
+				return false
+			}
+		}
 		if p := w.Pipeline; p != nil {
-			if r.Version != "1.0.4" || r.Role != "host" || r.OS != "windows" ||
+			if p.Tails != nil {
+				if r.Version != "1.0.5" || len(p.Tails) != 3 {
+					return false
+				}
+				for _, t := range p.Tails {
+					if len(t) != 3 || t[0] > t[1] || t[1] > t[2] || t[2] > 3000 {
+						return false
+					}
+				}
+			}
+			if (r.Version != "1.0.4" && r.Version != "1.0.5") || r.Role != "host" || r.OS != "windows" ||
 				!oneOf(p.Method, "dxgi", "gdi") || !oneOf(p.Accel, "vram", "nvenc", "qsv", "amf", "hardware", "cpu") ||
 				p.Frames == 0 || p.Frames > 65535 || p.Changes >= p.Frames ||
 				p.GrabUS > 10000000 || p.ConvertUS > 10000000 || p.EncodeUS > 10000000 {
@@ -236,8 +274,10 @@ func (s *shape) check(d *json.Decoder) bool {
 		}
 		end, err := d.Token()
 		required := len(s.fields)
-		if s.fields["pipeline"] != nil && !seen["pipeline"] {
-			required--
+		for _, k := range []string{"pipeline", "game", "tails_ms"} {
+			if s.fields[k] != nil && !seen[k] {
+				required--
+			}
 		}
 		return err == nil && end == json.Delim('}') && len(seen) == required
 	}

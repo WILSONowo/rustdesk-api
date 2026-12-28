@@ -329,7 +329,7 @@ func FuzzParse(f *testing.F) {
 
 func TestReleaseVersions(t *testing.T) {
 	r := example(1)
-	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5"} {
+	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6"} {
 		r.Version = v
 		if r.valid() != (v == "1.0.0" || v == "1.0.1") {
 			t.Errorf("unexpected diagnostic policy for %s", v)
@@ -337,7 +337,7 @@ func TestReleaseVersions(t *testing.T) {
 		v2 := r
 		v2.Schema = 2
 		v2.Detail = &Detail{Windows: []Window{}}
-		if v2.valid() != (v == "1.0.2" || v == "1.0.3" || v == "1.0.4") {
+		if v2.valid() != (v == "1.0.2" || v == "1.0.3" || v == "1.0.4" || v == "1.0.5") {
 			t.Errorf("unexpected V2 policy for %s", v)
 		}
 	}
@@ -449,4 +449,45 @@ func TestPipelineWindow(t *testing.T) {
 	check(false)
 	r.Detail.Windows[0].Pipeline = nil
 	check(true)
+}
+
+func TestGameWindow(t *testing.T) {
+	r := example(13)
+	r.Role = "host"
+	r.Stages = Stages{Login: point(1), Split: point(1450)}
+	r.Schema = 2
+	r.Version = "1.0.5"
+	p := &Pipeline{Method: "dxgi", Accel: "qsv", Frames: 30, Tails: [][]uint32{{0, 3, 4}, {1, 1, 1}, {3, 5, 6}}}
+	g := &GameSummary{Target: 60, Budget: 15000, Applied: 12000, Submitted: 55, Decoded: 56}
+	r.Detail = &Detail{Windows: []Window{{MS: 1000, Path: "tcp6", Pipeline: p, Game: g}}}
+	check := func(ok bool) []byte {
+		t.Helper()
+		b, _ := json.Marshal(r)
+		if _, err := Parse(b); (err == nil) != ok {
+			t.Fatalf("expected %v: %v", ok, err)
+		}
+		return b
+	}
+	b := check(true)
+	for _, bad := range []string{`"unknown":5,"budget":1000`, `"budget":2,"budget":15000`, `"budget":null`, `"budget":100001`} {
+		if _, err := Parse(bytes.Replace(b, []byte(`"budget":15000`), []byte(bad), 1)); err == nil {
+			t.Fatal("invalid game payload accepted")
+		}
+	}
+	p.Tails[0][1] = 10
+	check(false)
+	p.Tails = nil
+	r.Detail.Windows[0].Pipeline = nil
+	g.Submitted = 57
+	check(false)
+	g.Submitted = 56
+	check(true)
+	r.Version = "1.0.4"
+	check(false)
+	r.Version = "1.0.5"
+	r.Role = "viewer"
+	check(false)
+	r.Role = "host"
+	r.OS = "linux"
+	check(false)
 }
