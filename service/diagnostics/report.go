@@ -17,7 +17,7 @@ const MaxChanges = 16
 
 // Explicit release list bounds the number of daily cohorts. Add new client
 // versions here before distribution. Older reports stay readable.
-var Versions = []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3"}
+var Versions = []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4"}
 var Platforms = []string{"windows", "linux", "android"}
 var Routes = []string{"unknown", "tcp4", "tcp6", "tcp", "udp4", "udp6", "quic4", "quic6", "webrtc4", "webrtc6", "ws", "relay", "quic_relay", "tls_relay"}
 var Issues = []string{"", "timeout", "authorization", "no_frame", "transport", "canceled", "offline", "handshake", "signal", "reset"}
@@ -53,20 +53,31 @@ type Change struct {
 }
 
 // V2 uses only bounded, typed measurements, never interface identifiers.
+type Pipeline struct {
+	Method    string `json:"method"`
+	Accel     string `json:"accel"`
+	Frames    uint32 `json:"frames"`
+	Changes   uint32 `json:"changes"`
+	GrabUS    uint32 `json:"grab_us"`
+	ConvertUS uint32 `json:"convert_us"`
+	EncodeUS  uint32 `json:"encode_us"`
+}
+
 type Window struct {
-	MS       uint32  `json:"ms"`
-	Path     string  `json:"path"`
-	Target   *uint32 `json:"target"`
-	Ceiling  *uint32 `json:"ceiling"`
-	Capacity *uint32 `json:"capacity"`
-	Viewers  *uint32 `json:"viewers"`
-	FPS      *uint32 `json:"fps"`
-	Queue    *uint32 `json:"queue"`
-	RTT      *uint32 `json:"rtt"`
-	Kbps     *uint32 `json:"kbps"`
-	MaxGap   *uint32 `json:"max_gap"`
-	Stalls   uint32  `json:"stalls"`
-	Split    bool    `json:"split"`
+	Pipeline *Pipeline `json:"pipeline,omitempty"`
+	MS       uint32    `json:"ms"`
+	Path     string    `json:"path"`
+	Target   *uint32   `json:"target"`
+	Ceiling  *uint32   `json:"ceiling"`
+	Capacity *uint32   `json:"capacity"`
+	Viewers  *uint32   `json:"viewers"`
+	FPS      *uint32   `json:"fps"`
+	Queue    *uint32   `json:"queue"`
+	RTT      *uint32   `json:"rtt"`
+	Kbps     *uint32   `json:"kbps"`
+	MaxGap   *uint32   `json:"max_gap"`
+	Stalls   uint32    `json:"stalls"`
+	Split    bool      `json:"split"`
 }
 type Detail struct {
 	Manual      bool     `json:"manual"`
@@ -82,7 +93,7 @@ type Detail struct {
 
 func (r *Report) validDetail() bool {
 	d := r.Detail
-	v2 := r.Version == "1.0.2" || r.Version == "1.0.3"
+	v2 := r.Version == "1.0.2" || r.Version == "1.0.3" || r.Version == "1.0.4"
 	if r.Schema == 1 {
 		return d == nil && !v2
 	}
@@ -98,6 +109,14 @@ func (r *Report) validDetail() bool {
 	for _, w := range d.Windows {
 		if w.MS <= last || w.MS > r.Duration || !oneOf(w.Path, Routes...) || !within(w.FPS, 1000) || !within(w.RTT, 60000) || !within(w.Kbps, 10000000) || !within(w.Ceiling, 120) || !within(w.Target, 120) || !within(w.Capacity, 10000) || !within(w.Viewers, 65535) || !within(w.Queue, 65535) || !within(w.MaxGap, w.MS) || w.Stalls > w.MS/250 {
 			return false
+		}
+		if p := w.Pipeline; p != nil {
+			if r.Version != "1.0.4" || r.Role != "host" || r.OS != "windows" ||
+				!oneOf(p.Method, "dxgi", "gdi") || !oneOf(p.Accel, "vram", "nvenc", "qsv", "amf", "hardware", "cpu") ||
+				p.Frames == 0 || p.Frames > 65535 || p.Changes >= p.Frames ||
+				p.GrabUS > 10000000 || p.ConvertUS > 10000000 || p.EncodeUS > 10000000 {
+				return false
+			}
 		}
 		last = w.MS
 	}
@@ -216,7 +235,11 @@ func (s *shape) check(d *json.Decoder) bool {
 			seen[k] = true
 		}
 		end, err := d.Token()
-		return err == nil && end == json.Delim('}') && len(seen) == len(s.fields)
+		required := len(s.fields)
+		if s.fields["pipeline"] != nil && !seen["pipeline"] {
+			required--
+		}
+		return err == nil && end == json.Delim('}') && len(seen) == required
 	}
 	if s.item != nil {
 		if tok != json.Delim('[') {

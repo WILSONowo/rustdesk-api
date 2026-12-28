@@ -329,7 +329,7 @@ func FuzzParse(f *testing.F) {
 
 func TestReleaseVersions(t *testing.T) {
 	r := example(1)
-	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4"} {
+	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5"} {
 		r.Version = v
 		if r.valid() != (v == "1.0.0" || v == "1.0.1") {
 			t.Errorf("unexpected diagnostic policy for %s", v)
@@ -337,7 +337,7 @@ func TestReleaseVersions(t *testing.T) {
 		v2 := r
 		v2.Schema = 2
 		v2.Detail = &Detail{Windows: []Window{}}
-		if v2.valid() != (v == "1.0.2" || v == "1.0.3") {
+		if v2.valid() != (v == "1.0.2" || v == "1.0.3" || v == "1.0.4") {
 			t.Errorf("unexpected V2 policy for %s", v)
 		}
 	}
@@ -421,4 +421,32 @@ func TestWindowLimitAndHistory(t *testing.T) {
 	if len(got) != 360 || got[0].MS != 3700000 || got[359].MS != 110000 {
 		t.Fatal("incorrect rolling limit")
 	}
+}
+
+func TestPipelineWindow(t *testing.T) {
+	r := example(13)
+	r.Role = "host"
+	r.Stages = Stages{Login: point(1), Split: point(1450)}
+	r.Schema = 2
+	r.Version = "1.0.4"
+	p := &Pipeline{Method: "dxgi", Accel: "vram", Frames: 10, Changes: 1}
+	r.Detail = &Detail{Windows: []Window{{MS: 1000, Path: "tcp6", Pipeline: p}}}
+	check := func(ok bool) {
+		t.Helper()
+		b, _ := json.Marshal(r)
+		if _, err := Parse(b); (err == nil) != ok {
+			t.Fatalf("pipeline acceptance expected %v: %v", ok, err)
+		}
+	}
+	check(true)
+	p.Method = "untrusted"
+	check(false)
+	p.Method = "gdi"
+	p.GrabUS = 10000001
+	check(false)
+	p.GrabUS = 1
+	r.Version = "1.0.3"
+	check(false)
+	r.Detail.Windows[0].Pipeline = nil
+	check(true)
 }
