@@ -329,7 +329,7 @@ func FuzzParse(f *testing.F) {
 
 func TestReleaseVersions(t *testing.T) {
 	r := example(1)
-	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7"} {
+	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8"} {
 		r.Version = v
 		if r.valid() != (v == "1.0.0" || v == "1.0.1") {
 			t.Errorf("unexpected diagnostic policy for %s", v)
@@ -337,7 +337,7 @@ func TestReleaseVersions(t *testing.T) {
 		v2 := r
 		v2.Schema = 2
 		v2.Detail = &Detail{Windows: []Window{}}
-		if v2.valid() != (v == "1.0.2" || v == "1.0.3" || v == "1.0.4" || v == "1.0.5" || v == "1.0.6") {
+		if v2.valid() != (v == "1.0.2" || v == "1.0.3" || v == "1.0.4" || v == "1.0.5" || v == "1.0.6" || v == "1.0.7") {
 			t.Errorf("unexpected V2 policy for %s", v)
 		}
 	}
@@ -491,5 +491,54 @@ func TestGameWindow(t *testing.T) {
 	check(false)
 	r.Role = "host"
 	r.OS = "linux"
+	check(false)
+}
+
+func TestCrossPlatformWindows107(t *testing.T) {
+	r := example(13)
+	r.Version = "1.0.7"
+	r.Schema = 2
+	r.Detail = &Detail{Windows: []Window{{MS: 1000, Path: "tcp6"}}}
+	w := &r.Detail.Windows[0]
+	check := func(ok bool) {
+		t.Helper()
+		b, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = Parse(b); (err == nil) != ok {
+			t.Fatalf("expected %v: %v", ok, err)
+		}
+	}
+	v := &Playback{Received: 60, Decoded: 59, Submitted: 58, Skipped: 1, Mode: "game"}
+	w.Playback = v
+	r.Role = "viewer"
+	check(true)
+	v.Skipped = 2
+	check(false)
+	v.Skipped = 1
+	v.Mode = "untrusted"
+	check(false)
+	v.Mode = "standard"
+	r.Version = "1.0.6"
+	check(false)
+	r.Version = "1.0.7"
+	r.Role = "host"
+	check(false)
+	w.Playback = nil
+	r.Stages = Stages{Login: point(1), Split: point(1450)}
+	p := &Pipeline{Method: "wayland", Accel: "vaapi", Frames: 1}
+	w.Pipeline = p
+	r.OS = "linux"
+	check(true)
+	r.Version = "1.0.6"
+	check(false)
+	r.Version = "1.0.7"
+	r.OS = "android"
+	check(false)
+	p.Method = "android"
+	p.Accel = "mediacodec"
+	check(true)
+	p.Accel = "nvenc"
 	check(false)
 }

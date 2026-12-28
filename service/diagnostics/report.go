@@ -17,7 +17,7 @@ const MaxChanges = 16
 
 // Explicit release list bounds the number of daily cohorts. Add new client
 // versions here before distribution. Older reports stay readable.
-var Versions = []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6"}
+var Versions = []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7"}
 var Platforms = []string{"windows", "linux", "android"}
 var Routes = []string{"unknown", "tcp4", "tcp6", "tcp", "udp4", "udp6", "quic4", "quic6", "webrtc4", "webrtc6", "ws", "relay", "quic_relay", "tls_relay"}
 var Issues = []string{"", "timeout", "authorization", "no_frame", "transport", "canceled", "offline", "handshake", "signal", "reset"}
@@ -81,7 +81,16 @@ type GameSummary struct {
 	KeyBytes  uint32 `json:"key_bytes"`
 }
 
+type Playback struct {
+	Received  uint32 `json:"received"`
+	Decoded   uint32 `json:"decoded"`
+	Submitted uint32 `json:"submitted"`
+	Skipped   uint32 `json:"skipped"`
+	Mode      string `json:"mode"`
+}
+
 type Window struct {
+	Playback *Playback    `json:"playback,omitempty"`
 	Game     *GameSummary `json:"game,omitempty"`
 	Pipeline *Pipeline    `json:"pipeline,omitempty"`
 	MS       uint32       `json:"ms"`
@@ -112,7 +121,8 @@ type Detail struct {
 
 func (r *Report) validDetail() bool {
 	d := r.Detail
-	gameVersion := r.Version == "1.0.5" || r.Version == "1.0.6"
+	cross := r.Version == "1.0.7"
+	gameVersion := cross || r.Version == "1.0.5" || r.Version == "1.0.6"
 	v2 := r.Version == "1.0.2" || r.Version == "1.0.3" || r.Version == "1.0.4" || gameVersion
 	if r.Schema == 1 {
 		return d == nil && !v2
@@ -130,8 +140,15 @@ func (r *Report) validDetail() bool {
 		if w.MS <= last || w.MS > r.Duration || !oneOf(w.Path, Routes...) || !within(w.FPS, 1000) || !within(w.RTT, 60000) || !within(w.Kbps, 10000000) || !within(w.Ceiling, 120) || !within(w.Target, 120) || !within(w.Capacity, 10000) || !within(w.Viewers, 65535) || !within(w.Queue, 65535) || !within(w.MaxGap, w.MS) || w.Stalls > w.MS/250 {
 			return false
 		}
+		if v := w.Playback; v != nil {
+			if !cross || r.Role != "viewer" || v.Received > 1000000 || v.Decoded > 1000000 ||
+				v.Submitted > v.Decoded || v.Skipped > v.Decoded-v.Submitted ||
+				!oneOf(v.Mode, "standard", "pending", "game", "unsupported", "session", "encoder", "timeout", "fallback") {
+				return false
+			}
+		}
 		if g := w.Game; g != nil {
-			if !gameVersion || r.Role != "host" || r.OS != "windows" ||
+			if !gameVersion || r.Role != "host" || (!cross && r.OS != "windows") ||
 				(g.Target != 15 && g.Target != 30 && g.Target != 45 && g.Target != 60) ||
 				g.Budget < 1000 || g.Budget > 32000 || g.Applied > 32000 || (g.Applied != 0 && g.Applied < 1000) ||
 				g.Output > 1000000 || g.Received > 1000000 || g.Decoded > 1600 || g.Submitted > g.Decoded ||
@@ -150,8 +167,14 @@ func (r *Report) validDetail() bool {
 					}
 				}
 			}
-			if (r.Version != "1.0.4" && !gameVersion) || r.Role != "host" || r.OS != "windows" ||
-				!oneOf(p.Method, "dxgi", "gdi") || !oneOf(p.Accel, "vram", "nvenc", "qsv", "amf", "hardware", "cpu") ||
+			supported := r.OS == "windows" && oneOf(p.Method, "dxgi", "gdi") && oneOf(p.Accel, "vram", "nvenc", "qsv", "amf", "hardware", "cpu")
+			if cross && r.OS == "linux" {
+				supported = oneOf(p.Method, "x11", "wayland") && oneOf(p.Accel, "nvenc", "qsv", "amf", "vaapi", "hardware", "cpu")
+			}
+			if cross && r.OS == "android" {
+				supported = p.Method == "android" && oneOf(p.Accel, "mediacodec", "hardware", "cpu")
+			}
+			if (r.Version != "1.0.4" && !gameVersion) || r.Role != "host" || !supported ||
 				p.Frames == 0 || p.Frames > 65535 || p.Changes >= p.Frames ||
 				p.GrabUS > 10000000 || p.ConvertUS > 10000000 || p.EncodeUS > 10000000 {
 				return false
@@ -275,7 +298,7 @@ func (s *shape) check(d *json.Decoder) bool {
 		}
 		end, err := d.Token()
 		required := len(s.fields)
-		for _, k := range []string{"pipeline", "game", "tails_ms"} {
+		for _, k := range []string{"pipeline", "game", "tails_ms", "playback"} {
 			if s.fields[k] != nil && !seen[k] {
 				required--
 			}
