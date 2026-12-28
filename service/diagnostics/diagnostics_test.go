@@ -577,3 +577,35 @@ func TestCrossPlatformWindows107(t *testing.T) {
 	p.Accel = "nvenc"
 	check(false)
 }
+
+func TestMP65BoundedPlaybackWindows(t *testing.T) {
+	r := example(65)
+	r.Schema = 2
+	r.Version = "1.0.9"
+	r.Detail = &Detail{QuicAnswerMS: point(0), AuthenticatedMS: point(125), PreparedMS: point(500), ReadyMS: point(800)}
+	output, mixed := "mixed", true
+	for i := 1; i <= 8; i++ {
+		r.Detail.Windows = append(r.Detail.Windows, Window{MS: uint32(i * 400), Path: "quic6", FPS: point(58), Target: point(60),
+			Playback: &Playback{Mode: "paced_hw", Received: 600, Decoded: 599, Submitted: 590, Skipped: 9, Output: &output, Mixed: &mixed,
+				Late: point(1), Failures: point(0), WorkMS: point(128), WaitMS: point(5), DecodeMS: point(140), MediaRTT: point(78),
+				InitMS: point(20), ConvertMS: point(8), CallbackMS: point(4), SubmitGapMS: point(300)}})
+	}
+	b, err := json.Marshal(r)
+	if err != nil || len(b) >= MaxBody {
+		t.Fatal("invalid sample body", err)
+	}
+	if _, err := Parse(b); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("eight playback windows: %d bytes", len(b))
+	for _, bad := range []string{`"mixed":false,"mixed":true`, `"mixed":"true"`, `"mixed":null`, `"unexpected":true`} {
+		if _, err := Parse(bytes.Replace(b, []byte(`"mixed":true`), []byte(bad), 1)); err == nil {
+			t.Fatalf("unexpected acceptance of %s", bad)
+		}
+	}
+	r.Detail.Windows = append(r.Detail.Windows, r.Detail.Windows[7])
+	b, _ = json.Marshal(r)
+	if _, err := Parse(b); err == nil {
+		t.Fatal("nine windows accepted")
+	}
+}
