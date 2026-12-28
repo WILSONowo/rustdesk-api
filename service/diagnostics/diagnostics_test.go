@@ -372,3 +372,47 @@ func TestQualityWindowRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func BenchmarkMP6WindowParse(b *testing.B) {
+	r := example(1)
+	r.Schema = 2
+	r.Version = "1.0.2"
+	r.Detail = &Detail{}
+	for i := 1; i <= 8; i++ {
+		r.Detail.Windows = append(r.Detail.Windows, Window{MS: uint32(i * 300), Path: "tcp6", Target: point(60), Ceiling: point(60), FPS: point(58), RTT: point(28), Queue: point(1)})
+	}
+	payload, _ := json.Marshal(r)
+	b.SetBytes(int64(len(payload)))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := Parse(payload); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+func TestWindowLimitAndHistory(t *testing.T) {
+	s := openTest(t)
+	now := time.Now()
+	ctx := context.Background()
+	r := example(999)
+	r.Schema = 2
+	r.State = "sample"
+	r.Version = "1.0.2"
+	for seq := 1; seq <= 370; seq++ {
+		r.Duration = uint32(10000 * seq)
+		r.Seq = uint32(seq)
+		r.Detail = &Detail{Windows: []Window{{MS: r.Duration, Path: "tcp6", FPS: point(58)}}}
+		if err := s.Save(ctx, r, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, err := s.Detail(ctx, r.Trace, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := d.Viewer.Report.Detail.Windows
+	if len(got) != 360 || got[0].MS != 3700000 || got[359].MS != 110000 {
+		t.Fatal("incorrect rolling limit")
+	}
+}
