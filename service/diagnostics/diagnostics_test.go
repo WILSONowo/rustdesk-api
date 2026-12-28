@@ -329,7 +329,7 @@ func FuzzParse(f *testing.F) {
 
 func TestReleaseVersions(t *testing.T) {
 	r := example(1)
-	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8", "1.0.9"} {
+	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8", "1.0.9", "1.0.10"} {
 		r.Version = v
 		if r.valid() != (v == "1.0.0" || v == "1.0.1") {
 			t.Errorf("unexpected diagnostic policy for %s", v)
@@ -337,7 +337,7 @@ func TestReleaseVersions(t *testing.T) {
 		v2 := r
 		v2.Schema = 2
 		v2.Detail = &Detail{Windows: []Window{}}
-		if v2.valid() != (v == "1.0.2" || v == "1.0.3" || v == "1.0.4" || v == "1.0.5" || v == "1.0.6" || v == "1.0.7" || v == "1.0.8") {
+		if v2.valid() != (v == "1.0.2" || v == "1.0.3" || v == "1.0.4" || v == "1.0.5" || v == "1.0.6" || v == "1.0.7" || v == "1.0.8" || v == "1.0.9") {
 			t.Errorf("unexpected V2 policy for %s", v)
 		}
 	}
@@ -533,6 +533,25 @@ func TestCrossPlatformWindows107(t *testing.T) {
 		check(false)
 		*field = nil
 	}
+	out, mixed := "texture", false
+	w.Playback = &Playback{Mode: "standard", Output: &out, Late: point(0), Failures: point(0), Mixed: &mixed, WorkMS: point(60000)}
+	check(false)
+	r.Version = "1.0.9"
+	r.Detail.QuicAnswerMS = point(0)
+	check(true)
+	out = "unknown-device"
+	check(false)
+	out = "pixels"
+	w.Playback.WorkMS = point(60001)
+	check(false)
+	w.Playback.WorkMS = nil
+	r.Detail.ReadyMS = point(r.Duration + 1)
+	check(false)
+	r.Detail.ReadyMS = nil
+	check(true)
+	r.Detail.QuicAnswerMS = nil
+	w.Playback = v
+	r.Version = "1.0.8"
 	v.Mode = "untrusted"
 	check(false)
 	v.Mode = "standard"
