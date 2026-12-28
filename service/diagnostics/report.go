@@ -17,9 +17,9 @@ const MaxChanges = 16
 
 // Explicit release list bounds the number of daily cohorts. Add new client
 // versions here before distribution. Older reports stay readable.
-var Versions = []string{"1.0.0", "1.0.1"}
+var Versions = []string{"1.0.0", "1.0.1", "1.0.2"}
 var Platforms = []string{"windows", "linux", "android"}
-var Routes = []string{"unknown", "tcp4", "udp4", "udp6", "quic4", "quic6", "webrtc4", "webrtc6", "ws", "relay", "quic_relay", "tls_relay"}
+var Routes = []string{"unknown", "tcp4", "tcp6", "tcp", "udp4", "udp6", "quic4", "quic6", "webrtc4", "webrtc6", "ws", "relay", "quic_relay", "tls_relay"}
 var Issues = []string{"", "timeout", "authorization", "no_frame", "transport", "canceled", "offline", "handshake", "signal", "reset"}
 var States = []string{"connected", "frame", "sample", "ended", "failed"}
 var ErrInvalid = errors.New("invalid diagnostic report")
@@ -52,7 +52,59 @@ type Change struct {
 	Cause string `json:"cause"`
 }
 
+// V2 uses only bounded, typed measurements, never interface identifiers.
+type Window struct {
+	MS       uint32  `json:"ms"`
+	Path     string  `json:"path"`
+	Target   *uint32 `json:"target"`
+	Ceiling  *uint32 `json:"ceiling"`
+	Capacity *uint32 `json:"capacity"`
+	Viewers  *uint32 `json:"viewers"`
+	FPS      *uint32 `json:"fps"`
+	Queue    *uint32 `json:"queue"`
+	RTT      *uint32 `json:"rtt"`
+	Kbps     *uint32 `json:"kbps"`
+	MaxGap   *uint32 `json:"max_gap"`
+	Stalls   uint32  `json:"stalls"`
+	Split    bool    `json:"split"`
+}
+type Detail struct {
+	Manual      bool     `json:"manual"`
+	Requests    uint16   `json:"requests"`
+	Prompt      *uint32  `json:"prompt"`
+	LastRequest *uint32  `json:"last_request"`
+	SplitEnd    *uint32  `json:"split_end"`
+	Ready       *uint32  `json:"ready"`
+	Selected    *uint32  `json:"selected"`
+	Physical    bool     `json:"physical"`
+	Windows     []Window `json:"windows"`
+}
+
+func (r *Report) validDetail() bool {
+	d := r.Detail
+	if r.Schema == 1 {
+		return d == nil && r.Version != "1.0.2"
+	}
+	if r.Schema != 2 || r.Version != "1.0.2" || d == nil || d.Windows == nil || len(d.Windows) > 8 {
+		return false
+	}
+	for _, v := range []*uint32{d.Prompt, d.LastRequest, d.SplitEnd, d.Ready, d.Selected} {
+		if !within(v, r.Duration) {
+			return false
+		}
+	}
+	var last uint32
+	for _, w := range d.Windows {
+		if w.MS <= last || w.MS > r.Duration || !oneOf(w.Path, Routes...) || !within(w.FPS, 1000) || !within(w.RTT, 60000) || !within(w.Kbps, 10000000) || !within(w.Ceiling, 120) || !within(w.Target, 120) || !within(w.Capacity, 10000) || !within(w.Viewers, 65535) || !within(w.Queue, 65535) || !within(w.MaxGap, w.MS) || w.Stalls > w.MS/250 {
+			return false
+		}
+		last = w.MS
+	}
+	return true
+}
+
 type Report struct {
+	Detail       *Detail  `json:"detail,omitempty"`
 	Schema       uint8    `json:"schema"`
 	Trace        string   `json:"trace"`
 	Role         string   `json:"role"`
@@ -107,7 +159,7 @@ func ValidTrace(t string) bool {
 }
 
 func direct(path string) bool {
-	return oneOf(path, "tcp4", "udp4", "udp6", "quic4", "quic6", "webrtc4", "webrtc6")
+	return oneOf(path, "tcp4", "tcp6", "tcp", "udp4", "udp6", "quic4", "quic6", "webrtc4", "webrtc6")
 }
 
 // The default JSON decoder accepts case variants, duplicate keys and null
@@ -125,17 +177,21 @@ func shapeFor(t reflect.Type) *shape {
 		s.fields = map[string]*shape{}
 		for i := 0; i < t.NumField(); i++ {
 			f := t.Field(i)
-			s.fields[f.Tag.Get("json")] = shapeFor(f.Type)
+			s.fields[strings.Split(f.Tag.Get("json"), ",")[0]] = shapeFor(f.Type)
 		}
 	case reflect.Slice:
 		s.item = shapeFor(t.Elem())
 	case reflect.Pointer:
+		if t.Elem().Kind() == reflect.Struct {
+			return shapeFor(t.Elem())
+		}
 		s.nullable = true
 	}
 	return s
 }
 
 var wireShape = shapeFor(reflect.TypeOf(Report{}))
+var legacyShape = func() *shape { s := shapeFor(reflect.TypeOf(Report{})); delete(s.fields, "detail"); return s }()
 
 func (s *shape) check(d *json.Decoder) bool {
 	tok, err := d.Token()
@@ -184,7 +240,17 @@ func Parse(data []byte) (Report, error) {
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.UseNumber()
-	if !wireShape.check(d) {
+	var version struct {
+		Schema uint8 `json:"schema"`
+	}
+	if json.Unmarshal(data, &version) != nil {
+		return r, ErrInvalid
+	}
+	wire := wireShape
+	if version.Schema == 1 {
+		wire = legacyShape
+	}
+	if !wire.check(d) {
 		return r, ErrInvalid
 	}
 	if _, err := d.Token(); err != io.EOF {
@@ -198,7 +264,7 @@ func Parse(data []byte) (Report, error) {
 
 func within(p *uint32, n uint32) bool { return p == nil || *p <= n }
 func (r *Report) valid() bool {
-	if r.Schema != 1 || !ValidTrace(r.Trace) || r.Seq == 0 || r.Seq > 100000 || r.Duration == 0 ||
+	if !r.validDetail() || !ValidTrace(r.Trace) || r.Seq == 0 || r.Seq > 100000 || r.Duration == 0 ||
 		!oneOf(r.Role, "viewer", "host") || !oneOf(r.Version, Versions...) || !oneOf(r.OS, Platforms...) ||
 		!oneOf(r.Arch, "x86_64", "aarch64") || !oneOf(r.State, States...) ||
 		!oneOf(r.Initial, Routes...) || !oneOf(r.Route, Routes...) || !oneOf(r.Issue, Issues...) ||

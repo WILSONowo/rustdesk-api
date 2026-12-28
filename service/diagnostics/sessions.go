@@ -83,7 +83,7 @@ func (s *Store) Sessions(ctx context.Context, q Query, now time.Time) (Page, err
 	case "host":
 		condition += " AND a.role='host'"
 	case "direct":
-		condition += " AND a.initial IN ('tcp4','udp4','udp6','quic4','quic6','webrtc4','webrtc6')"
+		condition += " AND a.initial IN ('tcp','tcp4','tcp6','udp4','udp6','quic4','quic6','webrtc4','webrtc6')"
 	case "relay":
 		condition += " AND a.initial IN ('ws','relay','quic_relay','tls_relay')"
 	case "failed":
@@ -153,6 +153,34 @@ func (s *Store) Detail(ctx context.Context, trace string, now time.Time) (*Sessi
 	}
 	if out.Host == nil && out.Viewer == nil {
 		return nil, nil
+	}
+	rows.Close()
+	for _, side := range []*Side{out.Viewer, out.Host} {
+		if side == nil || side.Report.Detail == nil {
+			continue
+		}
+		d := side.Report.Detail
+		d.Windows = []Window{}
+		rr, e := s.db.QueryContext(ctx, "SELECT payload FROM quality_windows WHERE trace=? AND role=? AND updated>? ORDER BY ms DESC LIMIT 360", trace, side.Report.Role, now.Add(-72*time.Hour).Unix())
+		if e != nil {
+			return nil, e
+		}
+		for rr.Next() {
+			var b []byte
+			var w Window
+			if e = rr.Scan(&b); e == nil {
+				e = json.Unmarshal(b, &w)
+			}
+			if e != nil {
+				rr.Close()
+				return nil, e
+			}
+			d.Windows = append(d.Windows, w)
+		}
+		rr.Close()
+		if e = rr.Err(); e != nil {
+			return nil, e
+		}
 	}
 	return out, nil
 }

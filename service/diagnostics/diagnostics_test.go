@@ -336,3 +336,39 @@ func TestReleaseVersions(t *testing.T) {
 		}
 	}
 }
+
+func TestQualityWindowRoundTrip(t *testing.T) {
+	r := example(77)
+	r.Schema = 2
+	r.Version = "1.0.2"
+	r.Detail = &Detail{Windows: []Window{{MS: 1000, Path: "tcp6", FPS: point(51)}}}
+	b, _ := json.Marshal(r)
+	if _, err := Parse(b); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{strings.Replace(string(b), "tcp6", "deviceName", 1), strings.Replace(string(b), `"ms":1000`, `"ms":4000`, 1), strings.Replace(string(b), `"manual":false`, `"manual":false,"ip":"x"`, 1)} {
+		if _, err := Parse([]byte(bad)); err == nil {
+			t.Fatal("accepted invalid V2")
+		}
+	}
+	s, err := Open(filepath.Join(t.TempDir(), "v2.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	now := time.Now()
+	ctx := context.Background()
+	for i := 0; i < 2; i++ {
+		if err = s.Save(ctx, r, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, err := s.Detail(ctx, r.Trace, now)
+	if err != nil || len(d.Viewer.Report.Detail.Windows) != 1 {
+		t.Fatal(err)
+	}
+	d, err = s.Detail(ctx, r.Trace, now.Add(73*time.Hour))
+	if err != nil || len(d.Viewer.Report.Detail.Windows) != 0 {
+		t.Fatal(err)
+	}
+}
