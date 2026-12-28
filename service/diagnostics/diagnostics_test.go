@@ -329,10 +329,96 @@ func FuzzParse(f *testing.F) {
 
 func TestReleaseVersions(t *testing.T) {
 	r := example(1)
-	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2"} {
+	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4"} {
 		r.Version = v
-		if r.valid() != (v != "1.0.2") {
+		if r.valid() != (v == "1.0.0" || v == "1.0.1") {
 			t.Errorf("unexpected diagnostic policy for %s", v)
 		}
+		v2 := r
+		v2.Schema = 2
+		v2.Detail = &Detail{Windows: []Window{}}
+		if v2.valid() != (v == "1.0.2" || v == "1.0.3") {
+			t.Errorf("unexpected V2 policy for %s", v)
+		}
+	}
+}
+
+func TestQualityWindowRoundTrip(t *testing.T) {
+	r := example(77)
+	r.Schema = 2
+	r.Version = "1.0.2"
+	r.Detail = &Detail{Windows: []Window{{MS: 1000, Path: "tcp6", FPS: point(51)}}}
+	b, _ := json.Marshal(r)
+	if _, err := Parse(b); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{strings.Replace(string(b), "tcp6", "deviceName", 1), strings.Replace(string(b), `"ms":1000`, `"ms":4000`, 1), strings.Replace(string(b), `"manual":false`, `"manual":false,"ip":"x"`, 1)} {
+		if _, err := Parse([]byte(bad)); err == nil {
+			t.Fatal("accepted invalid V2")
+		}
+	}
+	s, err := Open(filepath.Join(t.TempDir(), "v2.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	now := time.Now()
+	ctx := context.Background()
+	for i := 0; i < 2; i++ {
+		if err = s.Save(ctx, r, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, err := s.Detail(ctx, r.Trace, now)
+	if err != nil || len(d.Viewer.Report.Detail.Windows) != 1 {
+		t.Fatal(err)
+	}
+	d, err = s.Detail(ctx, r.Trace, now.Add(73*time.Hour))
+	if err != nil || len(d.Viewer.Report.Detail.Windows) != 0 {
+		t.Fatal(err)
+	}
+}
+
+func BenchmarkMP6WindowParse(b *testing.B) {
+	r := example(1)
+	r.Schema = 2
+	r.Version = "1.0.2"
+	r.Detail = &Detail{}
+	for i := 1; i <= 8; i++ {
+		r.Detail.Windows = append(r.Detail.Windows, Window{MS: uint32(i * 300), Path: "tcp6", Target: point(60), Ceiling: point(60), FPS: point(58), RTT: point(28), Queue: point(1)})
+	}
+	payload, _ := json.Marshal(r)
+	b.SetBytes(int64(len(payload)))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := Parse(payload); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+func TestWindowLimitAndHistory(t *testing.T) {
+	s := openTest(t)
+	now := time.Now()
+	ctx := context.Background()
+	r := example(999)
+	r.Schema = 2
+	r.State = "sample"
+	r.Version = "1.0.2"
+	for seq := 1; seq <= 370; seq++ {
+		r.Duration = uint32(10000 * seq)
+		r.Seq = uint32(seq)
+		r.Detail = &Detail{Windows: []Window{{MS: r.Duration, Path: "tcp6", FPS: point(58)}}}
+		if err := s.Save(ctx, r, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, err := s.Detail(ctx, r.Trace, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := d.Viewer.Report.Detail.Windows
+	if len(got) != 360 || got[0].MS != 3700000 || got[359].MS != 110000 {
+		t.Fatal("incorrect rolling limit")
 	}
 }

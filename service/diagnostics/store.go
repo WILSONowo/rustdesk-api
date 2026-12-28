@@ -106,6 +106,11 @@ func Open(directory string) (*Store, error) {
  CREATE INDEX IF NOT EXISTS diag_day ON sessions(day,role);
  CREATE INDEX IF NOT EXISTS diag_route ON sessions(route,id);
  CREATE INDEX IF NOT EXISTS diag_issue ON sessions(issue,id);
+ CREATE TABLE IF NOT EXISTS quality_windows(
+   trace TEXT NOT NULL,role TEXT NOT NULL,ms INTEGER NOT NULL,updated INTEGER NOT NULL,payload BLOB NOT NULL,
+   PRIMARY KEY(trace,role,ms)
+ );
+ CREATE INDEX IF NOT EXISTS quality_expiry ON quality_windows(updated);
  CREATE TABLE IF NOT EXISTS aggregates(
    day TEXT NOT NULL, platform TEXT NOT NULL, version TEXT NOT NULL, payload BLOB NOT NULL,
    PRIMARY KEY(day,platform,version)
@@ -129,6 +134,13 @@ func dayStart(now time.Time, days int) time.Time {
 func (s *Store) Save(ctx context.Context, r Report, now time.Time) error {
 	if !r.valid() {
 		return ErrInvalid
+	}
+	var windows []Window
+	if r.Detail != nil {
+		d := *r.Detail
+		windows = d.Windows
+		d.Windows = []Window{}
+		r.Detail = &d
 	}
 	data, err := json.Marshal(r)
 	if err != nil || len(data) > MaxBody {
@@ -175,6 +187,20 @@ func (s *Store) Save(ctx context.Context, r Report, now time.Time) error {
 	if err != nil {
 		return err
 	}
+	for _, w := range windows {
+		payload, e := json.Marshal(w)
+		if e != nil {
+			return e
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT OR IGNORE INTO quality_windows(trace,role,ms,updated,payload) VALUES(?,?,?,?,?)", r.Trace, r.Role, w.MS, now.Unix(), payload); err != nil {
+			return err
+		}
+	}
+	if len(windows) > 0 {
+		if _, err = tx.ExecContext(ctx, "DELETE FROM quality_windows WHERE trace=? AND role=? AND ms < (SELECT ms FROM quality_windows WHERE trace=? AND role=? ORDER BY ms DESC LIMIT 1 OFFSET 359)", r.Trace, r.Role, r.Trace, r.Role); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 
@@ -188,6 +214,9 @@ func (s *Store) pruneBatch(ctx context.Context, now time.Time) (int, error) {
 		return 0, err
 	}
 	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, "DELETE FROM quality_windows WHERE updated<=?", now.Add(-72*time.Hour).Unix()); err != nil {
+		return 0, err
+	}
 	cutoff := dayKey(dayStart(now, AggregateDays))
 	if _, err = tx.ExecContext(ctx, "DELETE FROM aggregates WHERE day<?", cutoff); err != nil {
 		return 0, err
