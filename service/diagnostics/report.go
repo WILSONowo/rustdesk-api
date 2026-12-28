@@ -17,7 +17,7 @@ const MaxChanges = 16
 
 // Explicit release list bounds the number of daily cohorts. Add new client
 // versions here before distribution. Older reports stay readable.
-var Versions = []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5"}
+var Versions = []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6"}
 var Platforms = []string{"windows", "linux", "android"}
 var Routes = []string{"unknown", "tcp4", "tcp6", "tcp", "udp4", "udp6", "quic4", "quic6", "webrtc4", "webrtc6", "ws", "relay", "quic_relay", "tls_relay"}
 var Issues = []string{"", "timeout", "authorization", "no_frame", "transport", "canceled", "offline", "handshake", "signal", "reset"}
@@ -112,7 +112,8 @@ type Detail struct {
 
 func (r *Report) validDetail() bool {
 	d := r.Detail
-	v2 := r.Version == "1.0.2" || r.Version == "1.0.3" || r.Version == "1.0.4" || r.Version == "1.0.5"
+	gameVersion := r.Version == "1.0.5" || r.Version == "1.0.6"
+	v2 := r.Version == "1.0.2" || r.Version == "1.0.3" || r.Version == "1.0.4" || gameVersion
 	if r.Schema == 1 {
 		return d == nil && !v2
 	}
@@ -130,7 +131,7 @@ func (r *Report) validDetail() bool {
 			return false
 		}
 		if g := w.Game; g != nil {
-			if r.Version != "1.0.5" || r.Role != "host" || r.OS != "windows" ||
+			if !gameVersion || r.Role != "host" || r.OS != "windows" ||
 				(g.Target != 15 && g.Target != 30 && g.Target != 45 && g.Target != 60) ||
 				g.Budget < 1000 || g.Budget > 32000 || g.Applied > 32000 || (g.Applied != 0 && g.Applied < 1000) ||
 				g.Output > 1000000 || g.Received > 1000000 || g.Decoded > 1600 || g.Submitted > g.Decoded ||
@@ -140,7 +141,7 @@ func (r *Report) validDetail() bool {
 		}
 		if p := w.Pipeline; p != nil {
 			if p.Tails != nil {
-				if r.Version != "1.0.5" || len(p.Tails) != 3 {
+				if !gameVersion || len(p.Tails) != 3 {
 					return false
 				}
 				for _, t := range p.Tails {
@@ -149,7 +150,7 @@ func (r *Report) validDetail() bool {
 					}
 				}
 			}
-			if (r.Version != "1.0.4" && r.Version != "1.0.5") || r.Role != "host" || r.OS != "windows" ||
+			if (r.Version != "1.0.4" && !gameVersion) || r.Role != "host" || r.OS != "windows" ||
 				!oneOf(p.Method, "dxgi", "gdi") || !oneOf(p.Accel, "vram", "nvenc", "qsv", "amf", "hardware", "cpu") ||
 				p.Frames == 0 || p.Frames > 65535 || p.Changes >= p.Frames ||
 				p.GrabUS > 10000000 || p.ConvertUS > 10000000 || p.EncodeUS > 10000000 {

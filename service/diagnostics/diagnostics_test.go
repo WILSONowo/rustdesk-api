@@ -329,7 +329,7 @@ func FuzzParse(f *testing.F) {
 
 func TestReleaseVersions(t *testing.T) {
 	r := example(1)
-	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6"} {
+	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7"} {
 		r.Version = v
 		if r.valid() != (v == "1.0.0" || v == "1.0.1") {
 			t.Errorf("unexpected diagnostic policy for %s", v)
@@ -337,7 +337,7 @@ func TestReleaseVersions(t *testing.T) {
 		v2 := r
 		v2.Schema = 2
 		v2.Detail = &Detail{Windows: []Window{}}
-		if v2.valid() != (v == "1.0.2" || v == "1.0.3" || v == "1.0.4" || v == "1.0.5") {
+		if v2.valid() != (v == "1.0.2" || v == "1.0.3" || v == "1.0.4" || v == "1.0.5" || v == "1.0.6") {
 			t.Errorf("unexpected V2 policy for %s", v)
 		}
 	}
@@ -468,6 +468,8 @@ func TestGameWindow(t *testing.T) {
 		}
 		return b
 	}
+	check(true)
+	r.Version = "1.0.6"
 	b := check(true)
 	for _, bad := range []string{`"unknown":5,"budget":1000`, `"budget":2,"budget":15000`, `"budget":null`, `"budget":100001`} {
 		if _, err := Parse(bytes.Replace(b, []byte(`"budget":15000`), []byte(bad), 1)); err == nil {
