@@ -17,7 +17,7 @@ const MaxChanges = 16
 
 // Explicit release list bounds the number of daily cohorts. Add new client
 // versions here before distribution. Older reports stay readable.
-var Versions = []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8", "1.0.9"}
+var Versions = []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8", "1.0.9", "1.0.10"}
 var Platforms = []string{"windows", "linux", "android"}
 var Routes = []string{"unknown", "tcp4", "tcp6", "tcp", "udp4", "udp6", "quic4", "quic6", "webrtc4", "webrtc6", "ws", "relay", "quic_relay", "tls_relay"}
 var Issues = []string{"", "timeout", "authorization", "no_frame", "transport", "canceled", "offline", "handshake", "signal", "reset"}
@@ -102,22 +102,26 @@ type Playback struct {
 }
 
 type Window struct {
-	Playback *Playback    `json:"playback,omitempty"`
-	Game     *GameSummary `json:"game,omitempty"`
-	Pipeline *Pipeline    `json:"pipeline,omitempty"`
-	MS       uint32       `json:"ms"`
-	Path     string       `json:"path"`
-	Target   *uint32      `json:"target"`
-	Ceiling  *uint32      `json:"ceiling"`
-	Capacity *uint32      `json:"capacity"`
-	Viewers  *uint32      `json:"viewers"`
-	FPS      *uint32      `json:"fps"`
-	Queue    *uint32      `json:"queue"`
-	RTT      *uint32      `json:"rtt"`
-	Kbps     *uint32      `json:"kbps"`
-	MaxGap   *uint32      `json:"max_gap"`
-	Stalls   uint32       `json:"stalls"`
-	Split    bool         `json:"split"`
+	Playback  *Playback    `json:"playback,omitempty"`
+	Game      *GameSummary `json:"game,omitempty"`
+	Pipeline  *Pipeline    `json:"pipeline,omitempty"`
+	MS        uint32       `json:"ms"`
+	Path      string       `json:"path"`
+	Target    *uint32      `json:"target"`
+	Ceiling   *uint32      `json:"ceiling"`
+	Capacity  *uint32      `json:"capacity"`
+	Viewers   *uint32      `json:"viewers"`
+	FPS       *uint32      `json:"fps"`
+	Queue     *uint32      `json:"queue"`
+	RTT       *uint32      `json:"rtt"`
+	Kbps      *uint32      `json:"kbps"`
+	NoFrameMS *uint32      `json:"no_frame_ms,omitempty"`
+	DequeueMS *uint32      `json:"dequeue_ms,omitempty"`
+	WriteMS   *uint32      `json:"write_ms,omitempty"`
+	PendingMS *uint32      `json:"pending_ms,omitempty"`
+	MaxGap    *uint32      `json:"max_gap"`
+	Stalls    uint32       `json:"stalls"`
+	Split     bool         `json:"split"`
 }
 type Detail struct {
 	QuicAnswerMS    *uint32  `json:"quic_answer_ms,omitempty"`
@@ -137,7 +141,8 @@ type Detail struct {
 
 func (r *Report) validDetail() bool {
 	d := r.Detail
-	mp65 := r.Version == "1.0.9"
+	mp66 := r.Version == "1.0.10"
+	mp65 := mp66 || r.Version == "1.0.9"
 	extended := mp65 || r.Version == "1.0.8"
 	cross := extended || r.Version == "1.0.7"
 	gameVersion := cross || r.Version == "1.0.5" || r.Version == "1.0.6"
@@ -162,6 +167,14 @@ func (r *Report) validDetail() bool {
 	for _, w := range d.Windows {
 		if w.MS <= last || w.MS > r.Duration || !oneOf(w.Path, Routes...) || !within(w.FPS, 1000) || !within(w.RTT, 60000) || !within(w.Kbps, 10000000) || !within(w.Ceiling, 120) || !within(w.Target, 120) || !within(w.Capacity, 10000) || !within(w.Viewers, 65535) || !within(w.Queue, 65535) || !within(w.MaxGap, w.MS) || w.Stalls > w.MS/250 {
 			return false
+		}
+		if w.NoFrameMS != nil && (!mp66 || r.Role != "viewer" || !within(w.NoFrameMS, w.MS)) {
+			return false
+		}
+		for _, n := range []*uint32{w.DequeueMS, w.WriteMS, w.PendingMS} {
+			if n != nil && (!mp66 || r.Role != "host" || *n > 60000) {
+				return false
+			}
 		}
 		if v := w.Playback; v != nil {
 			for _, n := range []*uint32{v.InitMS, v.WorkMS, v.ConvertMS, v.CallbackMS, v.SubmitGapMS} {
@@ -344,7 +357,7 @@ func (s *shape) check(d *json.Decoder) bool {
 				}
 			}
 		}
-		for _, k := range []string{"pipeline", "game", "tails_ms", "playback", "quic_answer_ms", "authenticated_ms", "prepared_ms", "ready_ms"} {
+		for _, k := range []string{"no_frame_ms", "dequeue_ms", "write_ms", "pending_ms", "pipeline", "game", "tails_ms", "playback", "quic_answer_ms", "authenticated_ms", "prepared_ms", "ready_ms"} {
 			if s.fields[k] != nil && !seen[k] {
 				required--
 			}

@@ -329,7 +329,7 @@ func FuzzParse(f *testing.F) {
 
 func TestReleaseVersions(t *testing.T) {
 	r := example(1)
-	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8", "1.0.9", "1.0.10"} {
+	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8", "1.0.9", "1.0.10", "1.0.11"} {
 		r.Version = v
 		if r.valid() != (v == "1.0.0" || v == "1.0.1") {
 			t.Errorf("unexpected diagnostic policy for %s", v)
@@ -337,7 +337,7 @@ func TestReleaseVersions(t *testing.T) {
 		v2 := r
 		v2.Schema = 2
 		v2.Detail = &Detail{Windows: []Window{}}
-		if v2.valid() != (v == "1.0.2" || v == "1.0.3" || v == "1.0.4" || v == "1.0.5" || v == "1.0.6" || v == "1.0.7" || v == "1.0.8" || v == "1.0.9") {
+		if v2.valid() != (v == "1.0.2" || v == "1.0.3" || v == "1.0.4" || v == "1.0.5" || v == "1.0.6" || v == "1.0.7" || v == "1.0.8" || v == "1.0.9" || v == "1.0.10") {
 			t.Errorf("unexpected V2 policy for %s", v)
 		}
 	}
@@ -607,5 +607,31 @@ func TestMP65BoundedPlaybackWindows(t *testing.T) {
 	b, _ = json.Marshal(r)
 	if _, err := Parse(b); err == nil {
 		t.Fatal("nine windows accepted")
+	}
+}
+
+func TestVideoSilenceAndSendDelay(t *testing.T) {
+	for _, r := range []Report{example(66), exampleHost(66)} {
+		r.Version, r.Schema = "1.0.10", 2
+		r.Detail = &Detail{Windows: []Window{{MS: 3000, Path: "quic6"}}}
+		w := &r.Detail.Windows[0]
+		check := func(want bool) {
+			b, _ := json.Marshal(r)
+			if _, err := Parse(b); (err == nil) != want {
+				t.Fatalf("%s, expected accepted=%v: %v", r.Role, want, err)
+			}
+		}
+		w.NoFrameMS = point(250)
+		check(r.Role == "viewer")
+		w.NoFrameMS = point(3001)
+		check(false)
+		w.NoFrameMS = nil
+		w.PendingMS, w.DequeueMS, w.WriteMS = point(350), point(200), point(0)
+		check(r.Role == "host")
+		w.WriteMS = point(60001)
+		check(false)
+		w.WriteMS = nil
+		r.Version = "1.0.9"
+		check(false)
 	}
 }
