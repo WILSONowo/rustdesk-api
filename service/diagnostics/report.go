@@ -134,7 +134,20 @@ type PrivacyEvent struct {
 
 var privacyStages = []string{"request", "permission", "prepare", "activate", "capture", "restore", "driver", "component", "service", "display"}
 
+const maxMedia = 24
+
+var mediaStages = []string{"auth", "ready", "key", "primary_key", "submit", "silent", "quality", "queue", "switch_timeout", "stream_timeout", "transport", "peer_close", "peer_fallback", "fallback", "rescue", "proof", "scheduler", "upload_full", "key_timeout", "fast_retry"}
+
+type MediaMark struct {
+	Attempt uint32 `json:"attempt"`
+	MS      uint32 `json:"ms"`
+	Family  uint8  `json:"family"`
+	Stage   string `json:"stage"`
+	Value   uint32 `json:"value"`
+}
+
 type Detail struct {
+	Media           []MediaMark    `json:"media,omitempty"`
 	Privacy         []PrivacyEvent `json:"privacy,omitempty"`
 	QuicAnswerMS    *uint32        `json:"quic_answer_ms,omitempty"`
 	AuthenticatedMS *uint32        `json:"authenticated_ms,omitempty"`
@@ -158,6 +171,21 @@ func (r *Report) validDetail() bool {
 	}
 	if r.Schema != 2 || d == nil || d.Windows == nil || len(d.Windows) > 8 {
 		return false
+	}
+	if len(d.Media) > maxMedia {
+		return false
+	}
+	var previous uint32
+	for _, mark := range d.Media {
+		if mark.MS < previous || mark.MS > r.Duration || mark.Value > 60000 || !oneOf(mark.Stage, mediaStages...) {
+			return false
+		}
+		switch mark.Family {
+		case 0, 4, 6, 10, 11:
+		default:
+			return false
+		}
+		previous = mark.MS
 	}
 	if len(d.Privacy) > 16 || len(d.Privacy) > 0 && r.Role != "host" {
 		return false
@@ -313,6 +341,7 @@ func direct(path string) bool {
 // substituted for scalar fields. Require the exact wire shape before decoding.
 type shape struct {
 	fields   map[string]*shape
+	limit    int
 	item     *shape
 	nullable bool
 }
@@ -327,6 +356,10 @@ func shapeFor(t reflect.Type) *shape {
 			s.fields[strings.Split(f.Tag.Get("json"), ",")[0]] = shapeFor(f.Type)
 		}
 	case reflect.Slice:
+		s.limit = MaxChanges
+		if t.Elem() == reflect.TypeOf(MediaMark{}) {
+			s.limit = maxMedia
+		}
 		s.item = shapeFor(t.Elem())
 	case reflect.Pointer:
 		if t.Elem().Kind() == reflect.Struct {
@@ -371,7 +404,7 @@ func (s *shape) check(d *json.Decoder) bool {
 				}
 			}
 		}
-		for _, k := range []string{"privacy", "no_frame_ms", "dequeue_ms", "write_ms", "pending_ms", "pipeline", "game", "tails_ms", "playback", "quic_answer_ms", "authenticated_ms", "prepared_ms", "ready_ms"} {
+		for _, k := range []string{"media", "privacy", "no_frame_ms", "dequeue_ms", "write_ms", "pending_ms", "pipeline", "game", "tails_ms", "playback", "quic_answer_ms", "authenticated_ms", "prepared_ms", "ready_ms"} {
 			if s.fields[k] != nil && !seen[k] {
 				required--
 			}
@@ -383,7 +416,7 @@ func (s *shape) check(d *json.Decoder) bool {
 			return false
 		}
 		for n := 0; d.More(); n++ {
-			if n >= MaxChanges || !s.item.check(d) {
+			if n >= s.limit || !s.item.check(d) {
 				return false
 			}
 		}

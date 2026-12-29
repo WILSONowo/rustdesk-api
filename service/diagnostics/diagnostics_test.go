@@ -677,3 +677,26 @@ func TestPrivacyHostSnapshots(t *testing.T) {
 		t.Fatal("accepted free text")
 	}
 }
+
+func TestMediaRecoveryDetail(t *testing.T) {
+	r := example(4)
+	r.Schema = 2
+	r.Detail = &Detail{Windows: []Window{}}
+	check := func(want bool) {
+		t.Helper()
+		b, _ := json.Marshal(r)
+		if _, err := Parse(b); (err == nil) != want {
+			t.Fatalf("media entries %d, expected valid=%v, err=%v", len(r.Detail.Media), want, err)
+		}
+	}
+	check(true)
+	for i := 0; i < maxMedia; i++ {
+		r.Detail.Media = append(r.Detail.Media, MediaMark{1, uint32(i), 6, "rescue", 0})
+	}
+	check(true)
+	r.Detail.Media[1].Stage = "untrusted"
+	check(false)
+	r.Detail.Media[1].Stage = "key"
+	r.Detail.Media = append(r.Detail.Media, MediaMark{2, 50, 6, "auth", 12})
+	check(false)
+}
