@@ -1,8 +1,8 @@
 {
   "web": {
     "repository": "WILSONowo/rustdesk-api-web",
-    "tag": "rev-1.1.0",
-    "commit": "73f18bcfc34554de18276f82e03bfa04cde3c0d7"
+    "tag": "rev-1.1.2",
+    "commit": "5130fd39ab250d6da521c607efcd475c9ca48ffc"
   },
   "server": {
     "repository": "WILSONowo/rustdesk-server",
