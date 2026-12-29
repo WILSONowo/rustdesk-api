@@ -441,7 +441,7 @@ func (s *shape) check(d *json.Decoder) bool {
 				}
 			}
 		}
-		for _, k := range []string{"media", "privacy", "no_frame_ms", "dequeue_ms", "write_ms", "pending_ms", "pipeline", "game", "tails_ms", "playback", "quic_answer_ms", "authenticated_ms", "prepared_ms", "ready_ms"} {
+		for _, k := range []string{"end", "reasons", "recovery", "media", "privacy", "no_frame_ms", "dequeue_ms", "write_ms", "pending_ms", "pipeline", "game", "tails_ms", "playback", "quic_answer_ms", "authenticated_ms", "prepared_ms", "ready_ms"} {
 			if s.fields[k] != nil && !seen[k] {
 				required--
 			}
