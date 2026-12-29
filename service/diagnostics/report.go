@@ -9,15 +9,15 @@ import (
 	"errors"
 	"io"
 	"reflect"
+	"regexp"
 	"strings"
 )
 
 const MaxBody = 32 << 10
 const MaxChanges = 16
 
-// Explicit release list bounds the number of daily cohorts. Add new client
-// versions here before distribution. Older reports stay readable.
-var Versions = []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8", "1.0.9", "1.0.10"}
+// Version labels group reports. The wire schema determines the allowed fields.
+var productVersion = regexp.MustCompile(`^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$`)
 var Platforms = []string{"windows", "linux", "android"}
 var Routes = []string{"unknown", "tcp4", "tcp6", "tcp", "udp4", "udp6", "quic4", "quic6", "webrtc4", "webrtc6", "ws", "relay", "quic_relay", "tls_relay"}
 var Issues = []string{"", "timeout", "authorization", "no_frame", "transport", "canceled", "offline", "handshake", "signal", "reset"}
@@ -123,35 +123,51 @@ type Window struct {
 	Stalls    uint32       `json:"stalls"`
 	Split     bool         `json:"split"`
 }
+type PrivacyEvent struct {
+	MS     uint32 `json:"ms"`
+	Mode   uint8  `json:"mode"`
+	Action string `json:"action"`
+	Stage  string `json:"stage"`
+	Result string `json:"result"`
+	Cost   uint32 `json:"cost"`
+}
+
+var privacyStages = []string{"request", "permission", "prepare", "activate", "capture", "restore", "driver", "component", "service", "display"}
+
 type Detail struct {
-	QuicAnswerMS    *uint32  `json:"quic_answer_ms,omitempty"`
-	AuthenticatedMS *uint32  `json:"authenticated_ms,omitempty"`
-	PreparedMS      *uint32  `json:"prepared_ms,omitempty"`
-	ReadyMS         *uint32  `json:"ready_ms,omitempty"`
-	Manual          bool     `json:"manual"`
-	Requests        uint16   `json:"requests"`
-	Prompt          *uint32  `json:"prompt"`
-	LastRequest     *uint32  `json:"last_request"`
-	SplitEnd        *uint32  `json:"split_end"`
-	Ready           *uint32  `json:"ready"`
-	Selected        *uint32  `json:"selected"`
-	Physical        bool     `json:"physical"`
-	Windows         []Window `json:"windows"`
+	Privacy         []PrivacyEvent `json:"privacy,omitempty"`
+	QuicAnswerMS    *uint32        `json:"quic_answer_ms,omitempty"`
+	AuthenticatedMS *uint32        `json:"authenticated_ms,omitempty"`
+	PreparedMS      *uint32        `json:"prepared_ms,omitempty"`
+	ReadyMS         *uint32        `json:"ready_ms,omitempty"`
+	Manual          bool           `json:"manual"`
+	Requests        uint16         `json:"requests"`
+	Prompt          *uint32        `json:"prompt"`
+	LastRequest     *uint32        `json:"last_request"`
+	SplitEnd        *uint32        `json:"split_end"`
+	Ready           *uint32        `json:"ready"`
+	Selected        *uint32        `json:"selected"`
+	Physical        bool           `json:"physical"`
+	Windows         []Window       `json:"windows"`
 }
 
 func (r *Report) validDetail() bool {
 	d := r.Detail
-	mp66 := r.Version == "1.0.10"
-	mp65 := mp66 || r.Version == "1.0.9"
-	extended := mp65 || r.Version == "1.0.8"
-	cross := extended || r.Version == "1.0.7"
-	gameVersion := cross || r.Version == "1.0.5" || r.Version == "1.0.6"
-	v2 := r.Version == "1.0.2" || r.Version == "1.0.3" || r.Version == "1.0.4" || gameVersion
 	if r.Schema == 1 {
-		return d == nil && !v2
+		return d == nil
 	}
-	if r.Schema != 2 || !v2 || d == nil || d.Windows == nil || len(d.Windows) > 8 {
+	if r.Schema != 2 || d == nil || d.Windows == nil || len(d.Windows) > 8 {
 		return false
+	}
+	if len(d.Privacy) > 16 || len(d.Privacy) > 0 && r.Role != "host" {
+		return false
+	}
+	for _, e := range d.Privacy {
+		if e.Mode > 2 || e.MS > r.Duration || e.Cost > r.Duration-e.MS ||
+			!oneOf(e.Action, "on", "off", "restore") || !oneOf(e.Stage, privacyStages...) ||
+			!oneOf(e.Result, "pending", "cancelled", "unknown", "ok", "denied", "missing", "timeout", "busy", "unsupported", "failed") {
+			return false
+		}
 	}
 	for _, v := range []*uint32{d.Prompt, d.LastRequest, d.SplitEnd, d.Ready, d.Selected} {
 		if !within(v, r.Duration) {
@@ -159,7 +175,7 @@ func (r *Report) validDetail() bool {
 		}
 	}
 	for _, v := range []*uint32{d.QuicAnswerMS, d.AuthenticatedMS, d.PreparedMS, d.ReadyMS} {
-		if v != nil && (!mp65 || !within(v, r.Duration)) {
+		if v != nil && !within(v, r.Duration) {
 			return false
 		}
 	}
@@ -168,38 +184,36 @@ func (r *Report) validDetail() bool {
 		if w.MS <= last || w.MS > r.Duration || !oneOf(w.Path, Routes...) || !within(w.FPS, 1000) || !within(w.RTT, 60000) || !within(w.Kbps, 10000000) || !within(w.Ceiling, 120) || !within(w.Target, 120) || !within(w.Capacity, 10000) || !within(w.Viewers, 65535) || !within(w.Queue, 65535) || !within(w.MaxGap, w.MS) || w.Stalls > w.MS/250 {
 			return false
 		}
-		if w.NoFrameMS != nil && (!mp66 || r.Role != "viewer" || !within(w.NoFrameMS, w.MS)) {
+		if w.NoFrameMS != nil && (r.Role != "viewer" || !within(w.NoFrameMS, w.MS)) {
 			return false
 		}
 		for _, n := range []*uint32{w.DequeueMS, w.WriteMS, w.PendingMS} {
-			if n != nil && (!mp66 || r.Role != "host" || *n > 60000) {
+			if n != nil && (r.Role != "host" || *n > 60000) {
 				return false
 			}
 		}
 		if v := w.Playback; v != nil {
 			for _, n := range []*uint32{v.InitMS, v.WorkMS, v.ConvertMS, v.CallbackMS, v.SubmitGapMS} {
-				if n != nil && (!mp65 || *n > 60000) {
+				if n != nil && *n > 60000 {
 					return false
 				}
 			}
-			if mp65 {
+			if v.Late != nil || v.Failures != nil || v.Output != nil || v.Mixed != nil ||
+				v.InitMS != nil || v.WorkMS != nil || v.ConvertMS != nil || v.CallbackMS != nil || v.SubmitGapMS != nil {
 				if v.Late == nil || v.Failures == nil || v.Output == nil || v.Mixed == nil || *v.Late > 1000000 || *v.Failures > 1000000 || !oneOf(*v.Output, "unknown", "pixels", "texture", "mixed") {
 					return false
 				}
-			} else if v.Late != nil || v.Failures != nil || v.Output != nil || v.Mixed != nil {
-				return false
 			}
-			extraMode := extended && oneOf(v.Mode, "paced_hw", "paced_sw", "resolution", "limit")
-			if !extended && (v.WaitMS != nil || v.DecodeMS != nil || v.MediaRTT != nil) ||
-				!within(v.WaitMS, 60000) || !within(v.DecodeMS, 60000) || !within(v.MediaRTT, 60000) ||
-				!cross || r.Role != "viewer" || v.Received > 1000000 || v.Decoded > 1000000 ||
+			extraMode := oneOf(v.Mode, "paced_hw", "paced_sw", "resolution", "limit")
+			if !within(v.WaitMS, 60000) || !within(v.DecodeMS, 60000) || !within(v.MediaRTT, 60000) ||
+				r.Role != "viewer" || v.Received > 1000000 || v.Decoded > 1000000 ||
 				v.Submitted > v.Decoded || v.Skipped > v.Decoded-v.Submitted ||
 				!extraMode && !oneOf(v.Mode, "standard", "pending", "game", "unsupported", "session", "encoder", "timeout", "fallback") {
 				return false
 			}
 		}
 		if g := w.Game; g != nil {
-			if !gameVersion || r.Role != "host" || (!cross && r.OS != "windows") ||
+			if r.Role != "host" ||
 				(g.Target != 15 && g.Target != 30 && g.Target != 45 && g.Target != 60) ||
 				g.Budget < 1000 || g.Budget > 32000 || g.Applied > 32000 || (g.Applied != 0 && g.Applied < 1000) ||
 				g.Output > 1000000 || g.Received > 1000000 || g.Decoded > 1600 || g.Submitted > g.Decoded ||
@@ -209,7 +223,7 @@ func (r *Report) validDetail() bool {
 		}
 		if p := w.Pipeline; p != nil {
 			if p.Tails != nil {
-				if !gameVersion || len(p.Tails) != 3 {
+				if len(p.Tails) != 3 {
 					return false
 				}
 				for _, t := range p.Tails {
@@ -219,13 +233,13 @@ func (r *Report) validDetail() bool {
 				}
 			}
 			supported := r.OS == "windows" && oneOf(p.Method, "dxgi", "gdi") && oneOf(p.Accel, "vram", "nvenc", "qsv", "amf", "hardware", "cpu")
-			if cross && r.OS == "linux" {
+			if r.OS == "linux" {
 				supported = oneOf(p.Method, "x11", "wayland") && oneOf(p.Accel, "nvenc", "qsv", "amf", "vaapi", "hardware", "cpu")
 			}
-			if cross && r.OS == "android" {
+			if r.OS == "android" {
 				supported = p.Method == "android" && oneOf(p.Accel, "mediacodec", "hardware", "cpu")
 			}
-			if (r.Version != "1.0.4" && !gameVersion) || r.Role != "host" || !supported ||
+			if r.Role != "host" || !supported ||
 				p.Frames == 0 || p.Frames > 65535 || p.Changes >= p.Frames ||
 				p.GrabUS > 10000000 || p.ConvertUS > 10000000 || p.EncodeUS > 10000000 {
 				return false
@@ -357,7 +371,7 @@ func (s *shape) check(d *json.Decoder) bool {
 				}
 			}
 		}
-		for _, k := range []string{"no_frame_ms", "dequeue_ms", "write_ms", "pending_ms", "pipeline", "game", "tails_ms", "playback", "quic_answer_ms", "authenticated_ms", "prepared_ms", "ready_ms"} {
+		for _, k := range []string{"privacy", "no_frame_ms", "dequeue_ms", "write_ms", "pending_ms", "pipeline", "game", "tails_ms", "playback", "quic_answer_ms", "authenticated_ms", "prepared_ms", "ready_ms"} {
 			if s.fields[k] != nil && !seen[k] {
 				required--
 			}
@@ -412,7 +426,7 @@ func Parse(data []byte) (Report, error) {
 func within(p *uint32, n uint32) bool { return p == nil || *p <= n }
 func (r *Report) valid() bool {
 	if !r.validDetail() || !ValidTrace(r.Trace) || r.Seq == 0 || r.Seq > 100000 || r.Duration == 0 ||
-		!oneOf(r.Role, "viewer", "host") || !oneOf(r.Version, Versions...) || !oneOf(r.OS, Platforms...) ||
+		!oneOf(r.Role, "viewer", "host") || !productVersion.MatchString(r.Version) || !oneOf(r.OS, Platforms...) ||
 		!oneOf(r.Arch, "x86_64", "aarch64") || !oneOf(r.State, States...) ||
 		!oneOf(r.Initial, Routes...) || !oneOf(r.Route, Routes...) || !oneOf(r.Issue, Issues...) ||
 		!oneOf(r.Codec, "unknown", "vp8", "vp9", "av1", "h264", "h265") ||

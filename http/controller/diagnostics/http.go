@@ -190,7 +190,7 @@ func (h *Handler) sessions(c *gin.Context) {
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 3*time.Second)
 	defer cancel()
-	data, err := h.store.Sessions(ctx, diag.Query{Filter: filter(c), Before: before, Scope: c.Query("scope"), Route: c.Query("route"), Issue: c.Query("issue")}, time.Now())
+	data, err := h.store.Sessions(ctx, diag.Query{Filter: filter(c), Before: before, Scope: c.Query("scope"), Mode: c.Query("mode"), Stage: c.Query("stage"), Route: c.Query("route"), Issue: c.Query("issue")}, time.Now())
 	finish(c, data, err)
 }
 func (h *Handler) detail(c *gin.Context) {

@@ -328,17 +328,29 @@ func FuzzParse(f *testing.F) {
 }
 
 func TestReleaseVersions(t *testing.T) {
-	r := example(1)
-	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2", "1.0.3", "1.0.4", "1.0.5", "1.0.6", "1.0.7", "1.0.8", "1.0.9", "1.0.10", "1.0.11"} {
+	ctx, now := context.Background(), time.Now()
+	store := openTest(t)
+	for i, v := range []string{"1.0.10", "1.0.11", "2.1.123"} {
+		r := example(i + 1)
 		r.Version = v
-		if r.valid() != (v == "1.0.0" || v == "1.0.1") {
-			t.Errorf("unexpected diagnostic policy for %s", v)
+		if !r.valid() {
+			t.Fatal(v)
 		}
-		v2 := r
-		v2.Schema = 2
-		v2.Detail = &Detail{Windows: []Window{}}
-		if v2.valid() != (v == "1.0.2" || v == "1.0.3" || v == "1.0.4" || v == "1.0.5" || v == "1.0.6" || v == "1.0.7" || v == "1.0.8" || v == "1.0.9" || v == "1.0.10") {
-			t.Errorf("unexpected V2 policy for %s", v)
+		r.Schema = 2
+		r.Detail = &Detail{Windows: []Window{{MS: 2000, Path: "tcp6", NoFrameMS: point(40)}}}
+		if err := store.Save(ctx, r, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	view, err := store.Summary(ctx, Filter{Days: 7, Version: "1.0.11"}, now)
+	if err != nil || strings.Join(view.Versions, ",") != "1.0.10,1.0.11,2.1.123" {
+		t.Fatal("version filter", err)
+	}
+	for _, v := range []string{"", "not-a-version", "1.2.3.4", "1.2.3@example.com"} {
+		r := example(10)
+		r.Version = v
+		if r.valid() {
+			t.Fatal("accepted non-version label")
 		}
 	}
 }
@@ -446,7 +458,7 @@ func TestPipelineWindow(t *testing.T) {
 	check(false)
 	p.GrabUS = 1
 	r.Version = "1.0.3"
-	check(false)
+	check(true)
 	r.Detail.Windows[0].Pipeline = nil
 	check(true)
 }
@@ -485,13 +497,13 @@ func TestGameWindow(t *testing.T) {
 	g.Submitted = 56
 	check(true)
 	r.Version = "1.0.4"
-	check(false)
+	check(true)
 	r.Version = "1.0.5"
 	r.Role = "viewer"
 	check(false)
 	r.Role = "host"
 	r.OS = "linux"
-	check(false)
+	check(true)
 }
 
 func TestCrossPlatformWindows107(t *testing.T) {
@@ -518,10 +530,10 @@ func TestCrossPlatformWindows107(t *testing.T) {
 	check(false)
 	v.Skipped = 1
 	v.WaitMS = point(0)
-	check(false)
+	check(true)
 	v.WaitMS = nil
 	v.Mode = "paced_hw"
-	check(false)
+	check(true)
 	r.Version = "1.0.8"
 	v.WaitMS, v.DecodeMS, v.MediaRTT = point(0), point(60000), point(16)
 	for _, mode := range []string{"paced_hw", "paced_sw", "limit", "resolution", "standard"} {
@@ -535,7 +547,7 @@ func TestCrossPlatformWindows107(t *testing.T) {
 	}
 	out, mixed := "texture", false
 	w.Playback = &Playback{Mode: "standard", Output: &out, Late: point(0), Failures: point(0), Mixed: &mixed, WorkMS: point(60000)}
-	check(false)
+	check(true)
 	r.Version = "1.0.9"
 	r.Detail.QuicAnswerMS = point(0)
 	check(true)
@@ -556,7 +568,7 @@ func TestCrossPlatformWindows107(t *testing.T) {
 	check(false)
 	v.Mode = "standard"
 	r.Version = "1.0.6"
-	check(false)
+	check(true)
 	r.Version = "1.0.7"
 	r.Role = "host"
 	check(false)
@@ -567,7 +579,7 @@ func TestCrossPlatformWindows107(t *testing.T) {
 	r.OS = "linux"
 	check(true)
 	r.Version = "1.0.6"
-	check(false)
+	check(true)
 	r.Version = "1.0.7"
 	r.OS = "android"
 	check(false)
@@ -631,7 +643,37 @@ func TestVideoSilenceAndSendDelay(t *testing.T) {
 		w.WriteMS = point(60001)
 		check(false)
 		w.WriteMS = nil
-		r.Version = "1.0.9"
-		check(false)
+		r.Version = "1.0.11"
+		check(r.Role == "host")
+	}
+}
+
+func TestPrivacyHostSnapshots(t *testing.T) {
+	ctx, now, s := context.Background(), time.Now(), openTest(t)
+	r := exampleHost(88)
+	r.Schema = 2
+	r.Detail = &Detail{Windows: []Window{}, Privacy: []PrivacyEvent{{100, 1, "on", "component", "missing", 3}, {150, 2, "on", "capture", "ok", 15}}}
+	b, _ := json.Marshal(r)
+	if _, err := Parse(b); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []Report{r, r, example(88)} {
+		if err := s.Save(ctx, v, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	q := Query{Filter: Filter{Days: 7, Version: r.Version}, Scope: "privacy", Mode: "1", Stage: "component"}
+	p, err := s.Sessions(ctx, q, now)
+	if err != nil || len(p.Items) != 1 || !p.Items[0].Paired || len(p.Privacy) != 1 || p.Privacy[0].Count != 1 {
+		t.Fatal(p, err)
+	}
+	q.Stage = "capture"
+	if p, err = s.Sessions(ctx, q, now); err != nil || len(p.Items) != 0 {
+		t.Fatal(p, err)
+	}
+	r.Detail.Privacy[0].Stage = "untrusted"
+	b, _ = json.Marshal(r)
+	if _, err := Parse(b); err == nil {
+		t.Fatal("accepted free text")
 	}
 }

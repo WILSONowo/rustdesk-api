@@ -287,7 +287,7 @@ type Filter struct {
 
 func (f Filter) valid() bool {
 	return (f.Days == 1 || f.Days == 7 || f.Days == 14 || f.Days == 30 || f.Days == 90) &&
-		(f.Version == "" || oneOf(f.Version, Versions...)) && (f.OS == "" || oneOf(f.OS, Platforms...))
+		(f.Version == "" || productVersion.MatchString(f.Version)) && (f.OS == "" || oneOf(f.OS, Platforms...))
 }
 func (f Filter) match(alias string) (string, []any) {
 	var sql string
@@ -387,7 +387,24 @@ func (s *Store) Summary(ctx context.Context, f Filter, now time.Time) (*Overview
 			return nil, err
 		}
 	}
-	out := &Overview{Generated: now.Unix(), Since: since.Unix(), Versions: Versions, Total: c.Total, Groups: c.Groups, Timing: map[string]Metric{}, Trend: trend}
+	// Keep all observed releases selectable even when one version is filtered.
+	rows, err := tx.QueryContext(ctx, "SELECT version FROM sessions WHERE day>=? UNION SELECT version FROM aggregates WHERE day>=? ORDER BY version", dayKey(since), dayKey(since))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	versions := []string{}
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		versions = append(versions, v)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := &Overview{Generated: now.Unix(), Since: since.Unix(), Versions: versions, Total: c.Total, Groups: c.Groups, Timing: map[string]Metric{}, Trend: trend}
 	for k, v := range c.Timing {
 		out.Timing[k] = v.metric()
 	}
