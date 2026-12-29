@@ -24,15 +24,7 @@ func TestRelease(t *testing.T) {
 	}
 	dir := t.TempDir()
 	m := manifest{Schema: 1, App: "rustdeskrev", Package: "rustdeskrev", Release: "1.0.1", Version: "1.0.1", Key: "rev-ed25519-1", Notes: "<script>test</script>"}
-	files := []artifact{
-		{Platform: "windows", Arch: "x86_64", Format: "exe", File: "RustDeskRev-Setup.exe"},
-		{Platform: "windows", Arch: "x86_64", Format: "msi", File: "rustdeskrev-1.0.1-x86_64.msi"},
-		{Platform: "windows", Arch: "x86_64", Format: "zip", File: "rustdeskrev-1.0.1-x86_64.zip"},
-		{Platform: "linux", Arch: "x86_64", Format: "appimage", File: "rustdeskrev-1.0.1-x86_64.AppImage"},
-		{Platform: "linux", Arch: "x86_64", Format: "deb", File: "rustdeskrev-1.0.1-x86_64.deb"},
-		{Platform: "linux", Arch: "x86_64", Format: "rpm", File: "rustdeskrev-1.0.1-x86_64.rpm"},
-		{Platform: "android", Arch: "aarch64", Format: "apk", File: "rustdeskrev-1.0.1-aarch64-signed.apk"},
-	}
+	files := testArtifacts(m.Version)
 	write := func(name string, body []byte) {
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(dir, name), body, 0600); err != nil {
@@ -101,5 +93,17 @@ func TestDisabled(t *testing.T) {
 	g.ServeHTTP(w, httptest.NewRequest(http.MethodGet, latest, nil))
 	if w.Code != 204 || w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal(w.Code)
+	}
+}
+
+func testArtifacts(v string) []artifact {
+	return []artifact{
+		{Platform: "windows", Arch: "x86_64", Format: "exe", File: "RustDeskRev-Setup.exe"},
+		{Platform: "windows", Arch: "x86_64", Format: "msi", File: "rustdeskrev-" + v + "-x86_64.msi"},
+		{Platform: "windows", Arch: "x86_64", Format: "zip", File: "rustdeskrev-" + v + "-x86_64.zip"},
+		{Platform: "linux", Arch: "x86_64", Format: "appimage", File: "rustdeskrev-" + v + "-x86_64.AppImage"},
+		{Platform: "linux", Arch: "x86_64", Format: "deb", File: "rustdeskrev-" + v + "-x86_64.deb"},
+		{Platform: "linux", Arch: "x86_64", Format: "rpm", File: "rustdeskrev-" + v + "-x86_64.rpm"},
+		{Platform: "android", Arch: "aarch64", Format: "apk", File: "rustdeskrev-" + v + "-aarch64-signed.apk"},
 	}
 }

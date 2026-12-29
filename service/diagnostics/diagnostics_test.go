@@ -700,3 +700,28 @@ func TestMediaRecoveryDetail(t *testing.T) {
 	r.Detail.Media = append(r.Detail.Media, MediaMark{2, 50, 6, "auth", 12})
 	check(false)
 }
+
+func TestRecoveryFields(t *testing.T) {
+	r := example(4)
+	r.Schema = 2
+	r.Role = "viewer"
+	r.Stages.Capture = nil
+	r.Stages.Encoded = nil
+	r.Detail = &Detail{Windows: []Window{}, End: "read_reset", Reasons: []Reason{{"silent", 33}}, Recovery: &Recovery{Result: "secured", Dials: 2, Elapsed: 2200}}
+	check := func(ok bool) {
+		t.Helper()
+		b, _ := json.Marshal(r)
+		if _, e := Parse(b); (e == nil) != ok {
+			t.Fatalf("expected valid=%v: %v", ok, e)
+		}
+	}
+	check(true)
+	r.Detail.Recovery.Dials = 5
+	check(false)
+	r.Detail.Recovery.Dials = 2
+	r.Detail.End = "raw device data"
+	check(false)
+	r.Detail.End = ""
+	r.Detail.Reasons = append(r.Detail.Reasons, Reason{"silent", 1})
+	check(false)
+}

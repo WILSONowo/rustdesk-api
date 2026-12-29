@@ -33,6 +33,10 @@ func Init(g *gin.Engine) {
 	ConfigBind(adg)
 
 	adg.Use(middleware.BackendUserAuth())
+	sync := adg.Group("/release-sync", middleware.AdminPrivilege())
+	sync.GET("", admin.ReleaseSync("status"))
+	sync.POST("/check", admin.ReleaseSync("check"))
+	sync.POST("/sync", admin.ReleaseSync("sync"))
 	clientResources := &admin.ClientResources{}
 	adg.GET("/client-resources", clientResources.Get)
 	adg.GET("/connection-readiness", (&admin.ConnectionReadiness{}).Get)

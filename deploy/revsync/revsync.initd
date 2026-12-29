@@ -1,0 +1,17 @@
+#!/sbin/openrc-run
+# Run the release mirror independently of the accounts API. rc-service revsync start
+description="RustDeskRev signed release mirror"
+command=/usr/local/bin/revsync
+command_args=serve
+command_user=revsync
+command_background=yes
+pidfile=/run/revsync.pid
+umask=022
+depend() {
+    need net
+    after firewall
+}
+start_pre() {
+    checkpath -d -m 0750 -o revsync /run/rev-sync || return 1
+    chown revsync:10001 /run/rev-sync && chmod 2750 /run/rev-sync
+}

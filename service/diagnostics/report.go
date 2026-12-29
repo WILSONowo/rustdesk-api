@@ -136,7 +136,7 @@ var privacyStages = []string{"request", "permission", "prepare", "activate", "ca
 
 const maxMedia = 24
 
-var mediaStages = []string{"auth", "ready", "key", "primary_key", "submit", "silent", "quality", "queue", "switch_timeout", "stream_timeout", "transport", "peer_close", "peer_fallback", "fallback", "rescue", "proof", "scheduler", "upload_full", "key_timeout", "fast_retry"}
+var mediaStages = []string{"auth", "ready", "key", "primary_key", "submit", "silent", "quality", "queue", "switch_timeout", "stream_timeout", "transport", "peer_close", "peer_fallback", "fallback", "rescue", "proof", "scheduler", "upload_full", "key_timeout", "fast_retry", "upload_closed", "recheck_timeout", "frame_open", "frame_write", "proof_write", "backup_write", "reconnect"}
 
 type MediaMark struct {
 	Attempt uint32 `json:"attempt"`
@@ -146,7 +146,23 @@ type MediaMark struct {
 	Value   uint32 `json:"value"`
 }
 
+type Reason struct {
+	Stage string `json:"stage"`
+	Count uint16 `json:"count"`
+}
+
+type Recovery struct {
+	Result  string  `json:"result"`
+	Dials   uint8   `json:"dials"`
+	Elapsed uint32  `json:"elapsed_ms"`
+	Frame   *uint32 `json:"frame_ms"`
+	Changed *uint32 `json:"changed_ms"`
+}
+
 type Detail struct {
+	End             string         `json:"end,omitempty"`
+	Reasons         []Reason       `json:"reasons,omitempty"`
+	Recovery        *Recovery      `json:"recovery,omitempty"`
 	Media           []MediaMark    `json:"media,omitempty"`
 	Privacy         []PrivacyEvent `json:"privacy,omitempty"`
 	QuicAnswerMS    *uint32        `json:"quic_answer_ms,omitempty"`
@@ -171,6 +187,24 @@ func (r *Report) validDetail() bool {
 	}
 	if r.Schema != 2 || d == nil || d.Windows == nil || len(d.Windows) > 8 {
 		return false
+	}
+	if !oneOf(d.End, "", "read_reset", "read_error", "read_timeout", "read_eof", "local_close", "peer_close", "video_timeout", "control_timeout", "route_write", "fallback_write", "video_write", "control_write") || len(d.Reasons) > 17 {
+		return false
+	}
+	for i, c := range d.Reasons {
+		if c.Count == 0 || !oneOf(c.Stage, "silent", "quality", "queue", "switch_timeout", "stream_timeout", "transport", "peer_fallback", "rescue", "upload_full", "key_timeout", "upload_closed", "recheck_timeout", "frame_open", "frame_write", "proof_write", "backup_write", "fallback") {
+			return false
+		}
+		for _, prior := range d.Reasons[:i] {
+			if prior.Stage == c.Stage {
+				return false
+			}
+		}
+	}
+	if v := d.Recovery; v != nil {
+		if r.Role != "viewer" || !oneOf(v.Result, "dial", "secured", "submitted", "cancel", "failed") || v.Dials > 4 || v.Elapsed > 60000 || (v.Changed != nil && *v.Changed > v.Elapsed) || (v.Frame != nil && uint64(*v.Frame) > uint64(r.Duration)+60000) {
+			return false
+		}
 	}
 	if len(d.Media) > maxMedia {
 		return false
@@ -357,6 +391,9 @@ func shapeFor(t reflect.Type) *shape {
 		}
 	case reflect.Slice:
 		s.limit = MaxChanges
+		if t.Elem() == reflect.TypeOf(Reason{}) {
+			s.limit = 17
+		}
 		if t.Elem() == reflect.TypeOf(MediaMark{}) {
 			s.limit = maxMedia
 		}
