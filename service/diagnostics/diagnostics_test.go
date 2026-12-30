@@ -726,9 +726,9 @@ func TestRecoveryFields(t *testing.T) {
 	r.Detail.Health.Encode = &gap
 	check(false)
 	r.Detail.Health = nil
-	r.Detail.Recovery.Dials = 9
+	r.Detail.Recovery.Dials = 14
 	check(true)
-	r.Detail.Recovery.Dials = 10
+	r.Detail.Recovery.Dials = 15
 	check(false)
 	r.Detail.Recovery.Dials = 2
 	r.Detail.End = "raw device data"
