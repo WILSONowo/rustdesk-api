@@ -218,8 +218,8 @@ func (r *Report) validDetail() bool {
 	}
 	if h := d.Health; h != nil {
 		if !oneOf(h.PixelPath, "", "420", "software444") &&
-			!(r.Role == "host" && oneOf(h.PixelPath, "nvenc444", "qsv444", "va444")) &&
-			!(r.Role == "viewer" && oneOf(h.PixelPath, "cuda_read444", "va_read444", "rext_rejected")) {
+			!(r.Role == "host" && oneOf(h.PixelPath, "nvenc444", "qsv444", "va444", "avc_adaptive")) &&
+			!(r.Role == "viewer" && oneOf(h.PixelPath, "cuda_read444", "va_read444", "rext_rejected", "avc_main", "avc_joined")) {
 			return false
 		}
 		if r.Stages.Login == nil || r.Role == "host" && (h.Receive != nil || h.Decode != nil || h.Submit != nil || h.Paint != nil || h.Probes != 0) ||
@@ -274,7 +274,7 @@ func (r *Report) validDetail() bool {
 	}
 	var last uint32
 	for _, w := range d.Windows {
-		if w.MS <= last || w.MS > r.Duration || !oneOf(w.Path, Routes...) || !within(w.FPS, 1000) || !within(w.RTT, 60000) || !within(w.Kbps, 10000000) || !within(w.Ceiling, 120) || !within(w.Target, 120) || !within(w.Capacity, 10000) || !within(w.Viewers, 65535) || !within(w.Queue, 65535) || !within(w.MaxGap, w.MS) || w.Stalls > w.MS/250 {
+		if w.MS <= last || w.MS > r.Duration || !oneOf(w.Path, Routes...) || !within(w.FPS, 1000) || !within(w.RTT, 60000) || !within(w.Kbps, 10000000) || !within(w.Ceiling, 144) || !within(w.Target, 144) || !within(w.Capacity, 10000) || !within(w.Viewers, 65535) || !within(w.Queue, 65535) || !within(w.MaxGap, w.MS) || w.Stalls > w.MS/250 {
 			return false
 		}
 		if w.NoFrameMS != nil && (r.Role != "viewer" || !within(w.NoFrameMS, w.MS)) {

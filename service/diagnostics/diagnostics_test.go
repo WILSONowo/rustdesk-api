@@ -40,6 +40,16 @@ func openTest(t testing.TB) *Store {
 	t.Cleanup(func() { s.Close() })
 	return s
 }
+func TestRevFPSBoundary(t *testing.T) {
+	for _, fps := range []uint32{0, 5, 75, 120, 121, 143, 144, 145} {
+		r := example(1)
+		r.Detail = &Detail{Windows: []Window{{MS: 1000, Path: "tcp6", Target: point(fps), Ceiling: point(fps)}}}
+		b, _ := json.Marshal(r)
+		if _, err := Parse(b); (err == nil) != (fps <= 144) {
+			t.Fatalf("fps %d: %v", fps, err)
+		}
+	}
+}
 func TestWireAndClientFixture(t *testing.T) {
 	r := example(1)
 	good, _ := json.Marshal(r)
