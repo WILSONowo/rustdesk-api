@@ -716,6 +716,16 @@ func TestRecoveryFields(t *testing.T) {
 		}
 	}
 	check(true)
+	gap := uint32(6200)
+	r.Detail.Health = &Health{Receive: &gap, Probes: 2}
+	r.Detail.Reasons = append(r.Detail.Reasons, Reason{"candidate", 10}, Reason{"quic_idle", 1})
+	check(true)
+	gap = 60001
+	check(false)
+	gap = 100
+	r.Detail.Health.Encode = &gap
+	check(false)
+	r.Detail.Health = nil
 	r.Detail.Recovery.Dials = 9
 	check(true)
 	r.Detail.Recovery.Dials = 10

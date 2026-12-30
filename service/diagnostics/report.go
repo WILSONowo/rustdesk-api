@@ -136,7 +136,7 @@ var privacyStages = []string{"request", "permission", "prepare", "activate", "ca
 
 const maxMedia = 24
 
-var mediaStages = []string{"auth", "ready", "key", "primary_key", "submit", "silent", "quality", "queue", "switch_timeout", "stream_timeout", "transport", "peer_close", "peer_fallback", "fallback", "rescue", "proof", "scheduler", "upload_full", "key_timeout", "fast_retry", "upload_closed", "recheck_timeout", "frame_open", "frame_write", "proof_write", "backup_write", "reconnect"}
+var mediaStages = []string{"auth", "ready", "key", "primary_key", "submit", "silent", "quality", "queue", "switch_timeout", "stream_timeout", "transport", "peer_close", "peer_fallback", "fallback", "rescue", "proof", "scheduler", "upload_full", "key_timeout", "fast_retry", "upload_closed", "recheck_timeout", "frame_open", "frame_write", "proof_write", "backup_write", "reconnect", "candidate", "replaced", "quic_idle", "quic_close", "stream_closed", "control_closed", "probe", "probe_ack", "probe_timeout", "relay_slot", "video_refresh"}
 
 type MediaMark struct {
 	Attempt uint32 `json:"attempt"`
@@ -159,7 +159,20 @@ type Recovery struct {
 	Changed *uint32 `json:"changed_ms"`
 }
 
+type Health struct {
+	Control   *uint32 `json:"control_ms"`
+	Capture   *uint32 `json:"capture_ms"`
+	Encode    *uint32 `json:"encode_ms"`
+	EncodeGap *uint32 `json:"encode_gap_ms"`
+	Receive   *uint32 `json:"receive_ms"`
+	Decode    *uint32 `json:"decode_ms"`
+	Submit    *uint32 `json:"submit_ms"`
+	Paint     *uint32 `json:"paint_ms"`
+	Probes    uint16  `json:"probes"`
+}
+
 type Detail struct {
+	Health          *Health        `json:"health,omitempty"`
 	End             string         `json:"end,omitempty"`
 	Reasons         []Reason       `json:"reasons,omitempty"`
 	Recovery        *Recovery      `json:"recovery,omitempty"`
@@ -188,15 +201,26 @@ func (r *Report) validDetail() bool {
 	if r.Schema != 2 || d == nil || d.Windows == nil || len(d.Windows) > 8 {
 		return false
 	}
-	if !oneOf(d.End, "", "read_reset", "read_error", "read_timeout", "read_eof", "local_close", "peer_close", "video_timeout", "control_timeout", "route_write", "fallback_write", "video_write", "control_write") || len(d.Reasons) > 17 {
+	if !oneOf(d.End, "", "read_reset", "read_error", "read_timeout", "read_eof", "local_close", "peer_close", "video_timeout", "control_timeout", "route_write", "fallback_write", "video_write", "control_write") || len(d.Reasons) > 23 {
 		return false
 	}
 	for i, c := range d.Reasons {
-		if c.Count == 0 || !oneOf(c.Stage, "silent", "quality", "queue", "switch_timeout", "stream_timeout", "transport", "peer_fallback", "rescue", "upload_full", "key_timeout", "upload_closed", "recheck_timeout", "frame_open", "frame_write", "proof_write", "backup_write", "fallback") {
+		if c.Count == 0 || !oneOf(c.Stage, "silent", "quality", "queue", "switch_timeout", "stream_timeout", "transport", "peer_fallback", "rescue", "upload_full", "key_timeout", "upload_closed", "recheck_timeout", "frame_open", "frame_write", "proof_write", "backup_write", "fallback", "candidate", "replaced", "quic_idle", "quic_close", "stream_closed", "control_closed") {
 			return false
 		}
 		for _, prior := range d.Reasons[:i] {
 			if prior.Stage == c.Stage {
+				return false
+			}
+		}
+	}
+	if h := d.Health; h != nil {
+		if r.Stages.Login == nil || r.Role == "host" && (h.Receive != nil || h.Decode != nil || h.Submit != nil || h.Paint != nil || h.Probes != 0) ||
+			r.Role == "viewer" && (h.Capture != nil || h.Encode != nil || h.EncodeGap != nil) {
+			return false
+		}
+		for _, v := range []*uint32{h.Control, h.Capture, h.Encode, h.EncodeGap, h.Receive, h.Decode, h.Submit, h.Paint} {
+			if !within(v, 60000) {
 				return false
 			}
 		}
@@ -392,7 +416,7 @@ func shapeFor(t reflect.Type) *shape {
 	case reflect.Slice:
 		s.limit = MaxChanges
 		if t.Elem() == reflect.TypeOf(Reason{}) {
-			s.limit = 17
+			s.limit = 23
 		}
 		if t.Elem() == reflect.TypeOf(MediaMark{}) {
 			s.limit = maxMedia
@@ -441,7 +465,7 @@ func (s *shape) check(d *json.Decoder) bool {
 				}
 			}
 		}
-		for _, k := range []string{"end", "reasons", "recovery", "media", "privacy", "no_frame_ms", "dequeue_ms", "write_ms", "pending_ms", "pipeline", "game", "tails_ms", "playback", "quic_answer_ms", "authenticated_ms", "prepared_ms", "ready_ms"} {
+		for _, k := range []string{"health", "end", "reasons", "recovery", "media", "privacy", "no_frame_ms", "dequeue_ms", "write_ms", "pending_ms", "pipeline", "game", "tails_ms", "playback", "quic_answer_ms", "authenticated_ms", "prepared_ms", "ready_ms"} {
 			if s.fields[k] != nil && !seen[k] {
 				required--
 			}
