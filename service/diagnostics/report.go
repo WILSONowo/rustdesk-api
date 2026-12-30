@@ -160,6 +160,8 @@ type Recovery struct {
 }
 
 type Health struct {
+	PixelPath string  `json:"pixel_path,omitempty"`
+	TrueColor *bool   `json:"true_color,omitempty"`
 	Control   *uint32 `json:"control_ms"`
 	Capture   *uint32 `json:"capture_ms"`
 	Encode    *uint32 `json:"encode_ms"`
@@ -215,6 +217,11 @@ func (r *Report) validDetail() bool {
 		}
 	}
 	if h := d.Health; h != nil {
+		if !oneOf(h.PixelPath, "", "420", "software444") &&
+			!(r.Role == "host" && oneOf(h.PixelPath, "nvenc444", "qsv444", "va444")) &&
+			!(r.Role == "viewer" && oneOf(h.PixelPath, "cuda_read444", "va_read444", "rext_rejected")) {
+			return false
+		}
 		if r.Stages.Login == nil || r.Role == "host" && (h.Receive != nil || h.Decode != nil || h.Submit != nil || h.Paint != nil || h.Probes != 0) ||
 			r.Role == "viewer" && (h.Capture != nil || h.Encode != nil || h.EncodeGap != nil) {
 			return false

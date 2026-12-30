@@ -718,6 +718,12 @@ func TestRecoveryFields(t *testing.T) {
 	check(true)
 	gap := uint32(6200)
 	r.Detail.Health = &Health{Receive: &gap, Probes: 2}
+	r.Detail.Health.PixelPath = "nvenc444"
+	check(false)
+	r.Detail.Health.PixelPath = "arbitrary"
+	check(false)
+	r.Detail.Health.PixelPath = "cuda_read444"
+	r.Detail.Health.TrueColor = new(bool)
 	r.Detail.Reasons = append(r.Detail.Reasons, Reason{"candidate", 10}, Reason{"quic_idle", 1})
 	check(true)
 	gap = 60001
