@@ -202,7 +202,7 @@ func (r *Report) validDetail() bool {
 		}
 	}
 	if v := d.Recovery; v != nil {
-		if r.Role != "viewer" || !oneOf(v.Result, "dial", "secured", "submitted", "cancel", "failed") || v.Dials > 4 || v.Elapsed > 60000 || (v.Changed != nil && *v.Changed > v.Elapsed) || (v.Frame != nil && uint64(*v.Frame) > uint64(r.Duration)+60000) {
+		if r.Role != "viewer" || !oneOf(v.Result, "dial", "secured", "submitted", "cancel", "failed") || v.Dials > 9 || v.Elapsed > 60000 || (v.Changed != nil && *v.Changed > v.Elapsed) || (v.Frame != nil && uint64(*v.Frame) > uint64(r.Duration)+60000) {
 			return false
 		}
 	}

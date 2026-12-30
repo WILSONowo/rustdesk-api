@@ -716,7 +716,9 @@ func TestRecoveryFields(t *testing.T) {
 		}
 	}
 	check(true)
-	r.Detail.Recovery.Dials = 5
+	r.Detail.Recovery.Dials = 9
+	check(true)
+	r.Detail.Recovery.Dials = 10
 	check(false)
 	r.Detail.Recovery.Dials = 2
 	r.Detail.End = "raw device data"
