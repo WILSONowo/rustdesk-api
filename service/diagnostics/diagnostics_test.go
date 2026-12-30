@@ -43,6 +43,8 @@ func openTest(t testing.TB) *Store {
 func TestRevFPSBoundary(t *testing.T) {
 	for _, fps := range []uint32{0, 5, 75, 120, 121, 143, 144, 145} {
 		r := example(1)
+		r.Schema = 2
+		r.Version = "1.1.6"
 		r.Detail = &Detail{Windows: []Window{{MS: 1000, Path: "tcp6", Target: point(fps), Ceiling: point(fps)}}}
 		b, _ := json.Marshal(r)
 		if _, err := Parse(b); (err == nil) != (fps <= 144) {
