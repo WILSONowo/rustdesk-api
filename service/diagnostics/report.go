@@ -88,6 +88,7 @@ type Playback struct {
 	CallbackMS  *uint32 `json:"callback_ms,omitempty"`
 	SubmitGapMS *uint32 `json:"submit_gap_ms,omitempty"`
 	Late        *uint32 `json:"late,omitempty"`
+	NoOutput    *uint32 `json:"no_output,omitempty"`
 	Failures    *uint32 `json:"failures,omitempty"`
 	Mixed       *bool   `json:"mixed,omitempty"`
 	Output      *string `json:"output,omitempty"`
@@ -101,7 +102,15 @@ type Playback struct {
 	Mode        string  `json:"mode"`
 }
 
+func validPixelPath(role, path string) bool {
+	return oneOf(path, "", "420", "software444") ||
+		(role == "host" && oneOf(path, "nvenc444", "qsv444", "va444", "avc_adaptive")) ||
+		(role == "viewer" && oneOf(path, "cuda_read444", "va_read444", "rext_rejected", "avc_main", "avc_joined"))
+}
+
 type Window struct {
+	Codec     string       `json:"codec,omitempty"`
+	PixelPath string       `json:"pixel_path,omitempty"`
 	Playback  *Playback    `json:"playback,omitempty"`
 	Game      *GameSummary `json:"game,omitempty"`
 	Pipeline  *Pipeline    `json:"pipeline,omitempty"`
@@ -217,9 +226,7 @@ func (r *Report) validDetail() bool {
 		}
 	}
 	if h := d.Health; h != nil {
-		if !oneOf(h.PixelPath, "", "420", "software444") &&
-			!(r.Role == "host" && oneOf(h.PixelPath, "nvenc444", "qsv444", "va444", "avc_adaptive")) &&
-			!(r.Role == "viewer" && oneOf(h.PixelPath, "cuda_read444", "va_read444", "rext_rejected", "avc_main", "avc_joined")) {
+		if !validPixelPath(r.Role, h.PixelPath) {
 			return false
 		}
 		if r.Stages.Login == nil || r.Role == "host" && (h.Receive != nil || h.Decode != nil || h.Submit != nil || h.Paint != nil || h.Probes != 0) ||
@@ -274,6 +281,10 @@ func (r *Report) validDetail() bool {
 	}
 	var last uint32
 	for _, w := range d.Windows {
+		if !oneOf(w.Codec, "", "vp8", "vp9", "av1", "h264", "h265") || !validPixelPath(r.Role, w.PixelPath) ||
+			(w.Playback != nil && !within(w.Playback.NoOutput, 1000000)) {
+			return false
+		}
 		if w.MS <= last || w.MS > r.Duration || !oneOf(w.Path, Routes...) || !within(w.FPS, 1000) || !within(w.RTT, 60000) || !within(w.Kbps, 10000000) || !within(w.Ceiling, 144) || !within(w.Target, 144) || !within(w.Capacity, 10000) || !within(w.Viewers, 65535) || !within(w.Queue, 65535) || !within(w.MaxGap, w.MS) || w.Stalls > w.MS/250 {
 			return false
 		}

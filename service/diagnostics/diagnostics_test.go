@@ -367,6 +367,24 @@ func TestReleaseVersions(t *testing.T) {
 	}
 }
 
+func TestWindowColor117(t *testing.T) {
+	r := example(77)
+	r.Schema = 2
+	r.Detail = &Detail{Windows: []Window{{MS: 1000, Path: "tcp6", Codec: "h264", PixelPath: "420"}}}
+	b, _ := json.Marshal(r)
+	if _, err := Parse(b); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"h264", "420"} {
+		if _, err := Parse([]byte(strings.ReplaceAll(string(b), `"`+key+`"`, `"freeform"`))); err == nil {
+			t.Fatal(key)
+		}
+	}
+	if validPixelPath("viewer", "nvenc444") || validPixelPath("host", "avc_joined") {
+		t.Fatal("role mismatch")
+	}
+}
+
 func TestQualityWindowRoundTrip(t *testing.T) {
 	r := example(77)
 	r.Schema = 2
