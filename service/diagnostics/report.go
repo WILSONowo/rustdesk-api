@@ -82,6 +82,15 @@ type GameSummary struct {
 }
 
 type Playback struct {
+	QueueP95      *uint32 `json:"queue_p95,omitempty"`
+	WorkP95       *uint32 `json:"work_p95,omitempty"`
+	ConvertP95    *uint32 `json:"convert_p95,omitempty"`
+	SubmitP95     *uint32 `json:"submit_p95,omitempty"`
+	GapP95        *uint32 `json:"gap_p95,omitempty"`
+	DisplayResets *uint32 `json:"display_resets,omitempty"`
+	RenderResets  *uint32 `json:"render_resets,omitempty"`
+	FormatResets  *uint32 `json:"format_resets,omitempty"`
+
 	InitMS      *uint32 `json:"init_ms,omitempty"`
 	WorkMS      *uint32 `json:"work_ms,omitempty"`
 	ConvertMS   *uint32 `json:"convert_ms,omitempty"`
@@ -297,6 +306,14 @@ func (r *Report) validDetail() bool {
 			}
 		}
 		if v := w.Playback; v != nil {
+			for _, n := range []*uint32{v.QueueP95, v.WorkP95, v.ConvertP95, v.SubmitP95, v.GapP95} {
+				if !within(n, 3000) {
+					return false
+				}
+			}
+			if !within(v.DisplayResets, 1000000) || !within(v.RenderResets, 1000000) || !within(v.FormatResets, 1000000) {
+				return false
+			}
 			for _, n := range []*uint32{v.InitMS, v.WorkMS, v.ConvertMS, v.CallbackMS, v.SubmitGapMS} {
 				if n != nil && *n > 60000 {
 					return false
@@ -485,7 +502,7 @@ func (s *shape) check(d *json.Decoder) bool {
 		}
 		if s.fields["submitted"] != nil && s.fields["mode"] != nil {
 			// Older clients omit newer playback measurements.
-			for _, k := range []string{"wait_ms", "decode_ms", "media_rtt", "init_ms", "work_ms", "convert_ms", "callback_ms", "submit_gap_ms", "late", "no_output", "failures", "mixed", "output"} {
+			for _, k := range []string{"wait_ms", "decode_ms", "media_rtt", "init_ms", "work_ms", "convert_ms", "callback_ms", "submit_gap_ms", "late", "no_output", "queue_p95", "work_p95", "convert_p95", "submit_p95", "gap_p95", "display_resets", "render_resets", "format_resets", "failures", "mixed", "output"} {
 				if s.fields[k] != nil && !seen[k] {
 					required--
 				}

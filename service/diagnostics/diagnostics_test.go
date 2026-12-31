@@ -630,6 +630,7 @@ func TestMP65BoundedPlaybackWindows(t *testing.T) {
 		r.Detail.Windows = append(r.Detail.Windows, Window{MS: uint32(i * 400), Path: "quic6", FPS: point(58), Target: point(60),
 			Playback: &Playback{Mode: "paced_hw", Received: 600, Decoded: 599, Submitted: 590, Skipped: 9, Output: &output, Mixed: &mixed,
 				Late: point(1), Failures: point(0), WorkMS: point(128), WaitMS: point(5), DecodeMS: point(140), MediaRTT: point(78),
+				QueueP95: point(4), WorkP95: point(16), SubmitP95: point(2), DisplayResets: point(1),
 				InitMS: point(20), ConvertMS: point(8), CallbackMS: point(4), SubmitGapMS: point(300)}})
 	}
 	b, err := json.Marshal(r)
@@ -640,6 +641,13 @@ func TestMP65BoundedPlaybackWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("eight playback windows: %d bytes", len(b))
+	r.Detail.Windows[0].Playback.QueueP95 = point(3001)
+	if bad, _ := json.Marshal(r); bad != nil {
+		if _, err := Parse(bad); err == nil {
+			t.Fatal("unbounded playback percentile")
+		}
+	}
+	r.Detail.Windows[0].Playback.QueueP95 = point(4)
 	for _, bad := range []string{`"mixed":false,"mixed":true`, `"mixed":"true"`, `"mixed":null`, `"unexpected":true`} {
 		if _, err := Parse(bytes.Replace(b, []byte(`"mixed":true`), []byte(bad), 1)); err == nil {
 			t.Fatalf("unexpected acceptance of %s", bad)
