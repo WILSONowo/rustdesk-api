@@ -475,9 +475,17 @@ func (s *shape) check(d *json.Decoder) bool {
 		}
 		end, err := d.Token()
 		required := len(s.fields)
+		if s.fields["max_gap"] != nil && s.fields["path"] != nil {
+			// Codec remains mandatory on Report; earlier windows have neither field.
+			for _, k := range []string{"codec", "pixel_path"} {
+				if s.fields[k] != nil && !seen[k] {
+					required--
+				}
+			}
+		}
 		if s.fields["submitted"] != nil && s.fields["mode"] != nil {
 			// Older clients omit newer playback measurements.
-			for _, k := range []string{"wait_ms", "decode_ms", "media_rtt", "init_ms", "work_ms", "convert_ms", "callback_ms", "submit_gap_ms", "late", "failures", "mixed", "output"} {
+			for _, k := range []string{"wait_ms", "decode_ms", "media_rtt", "init_ms", "work_ms", "convert_ms", "callback_ms", "submit_gap_ms", "late", "no_output", "failures", "mixed", "output"} {
 				if s.fields[k] != nil && !seen[k] {
 					required--
 				}
